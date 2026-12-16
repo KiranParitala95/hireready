@@ -1,6 +1,8 @@
-# Enterprise AI Resume Generator
+# HireReady
 
 Multi-agent system (Profile Analyzer, ATS Optimization, Resume Writer, Reviewer) behind a secured FastAPI service.
+
+Submitted as: Enterprise AI Resume Generator Agent (GenAI capstone, LLM Axis programme).
 
 ## Setup
 ```
