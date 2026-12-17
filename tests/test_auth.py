@@ -1,0 +1,84 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import settings
+from app.core.rate_limit import RATE_LIMIT_PER_MINUTE, limiter
+from app.main import app
+
+client = TestClient(app)
+VERIFY_URL = "/api/v1/auth/verify"
+TEST_KEY = "test-key-123"
+
+
+@pytest.fixture(autouse=True)
+def api_keys_configured(monkeypatch):
+    monkeypatch.setattr(settings, "api_keys", TEST_KEY)
+    limiter.reset()
+
+
+def test_health_needs_no_key():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_verify_without_key_is_rejected():
+    response = client.get(VERIFY_URL)
+    assert response.status_code == 401
+    assert response.json()["error"] == "Invalid or missing API key"
+
+
+def test_verify_with_wrong_key_is_rejected():
+    response = client.get(VERIFY_URL, headers={"X-API-Key": "wrong-key"})
+    assert response.status_code == 401
+
+
+def test_verify_with_correct_key_succeeds():
+    response = client.get(VERIFY_URL, headers={"X-API-Key": TEST_KEY})
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_every_response_carries_a_request_id():
+    response = client.get("/health")
+    assert len(response.headers["X-Request-ID"]) == 8
+
+
+def test_rate_limit_blocks_excess_requests():
+    headers = {"X-API-Key": TEST_KEY}
+    statuses = [
+        client.get(VERIFY_URL, headers=headers).status_code
+        for _ in range(RATE_LIMIT_PER_MINUTE + 5)
+    ]
+    assert statuses.count(200) == RATE_LIMIT_PER_MINUTE
+    assert statuses[-1] == 429
+
+
+def test_rate_limit_also_blocks_invalid_keys():
+    headers = {"X-API-Key": "wrong-key"}
+    statuses = [
+        client.get(VERIFY_URL, headers=headers).status_code
+        for _ in range(RATE_LIMIT_PER_MINUTE + 5)
+    ]
+    assert statuses.count(401) == RATE_LIMIT_PER_MINUTE
+    assert statuses[-1] == 429
+
+
+def test_health_is_not_rate_limited():
+    statuses = [
+        client.get("/health").status_code for _ in range(RATE_LIMIT_PER_MINUTE + 5)
+    ]
+    assert set(statuses) == {200}
+
+
+def test_rate_limit_window_resets():
+    assert limiter.allow("client-a", now=0.0) is True
+    for _ in range(RATE_LIMIT_PER_MINUTE):
+        limiter.allow("client-a", now=0.0)
+    assert limiter.allow("client-a", now=0.0) is False
+    assert limiter.allow("client-a", now=61.0) is True
+
+
+def test_error_body_hides_internals():
+    response = client.get(VERIFY_URL)
+    assert set(response.json()) == {"error", "request_id"}
