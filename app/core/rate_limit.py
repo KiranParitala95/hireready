@@ -21,8 +21,19 @@ class FixedWindowLimiter:
         self.window_seconds = window_seconds
         self._hits: dict[str, tuple[float, int]] = {}
 
-    def allow(self, client: str, now: float | None = None) -> bool:
-        """Records one request and reports whether it is within the limit."""
+    def allow(
+        self,
+        client: str,
+        max_requests: int | None = None,
+        now: float | None = None,
+    ) -> bool:
+        """Records one request and reports whether it is within the limit.
+
+        max_requests overrides the default, so an expensive endpoint can have a
+        tighter limit. Pass a distinct client key per limit, so the counts stay
+        separate.
+        """
+        limit = self.max_requests if max_requests is None else max_requests
         now = time.monotonic() if now is None else now
         window_start, count = self._hits.get(client, (now, 0))
         if now - window_start >= self.window_seconds:
@@ -30,7 +41,7 @@ class FixedWindowLimiter:
         self._hits[client] = (window_start, count + 1)
         if len(self._hits) > MAX_TRACKED_CLIENTS:
             self._drop_expired(now)
-        return count + 1 <= self.max_requests
+        return count + 1 <= limit
 
     def _drop_expired(self, now: float) -> None:
         self._hits = {

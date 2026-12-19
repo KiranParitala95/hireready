@@ -1,0 +1,18 @@
+from app.agents.llm import AgentResult, StructuredModel
+from app.agents.models import AtsReport, ProfileAnalysis, ProfileInput
+from app.agents.prompts import ATS_SYSTEM
+
+
+async def optimize_for_ats(
+    profile: ProfileInput,
+    job_description: str,
+    analysis: ProfileAnalysis,
+    model: StructuredModel,
+) -> AgentResult:
+    """Scores the profile against the job description and finds missing keywords."""
+    user_prompt = (
+        f"Candidate profile:\n{profile.model_dump_json(indent=2)}\n\n"
+        f"Recruiter assessment:\n{analysis.model_dump_json(indent=2)}\n\n"
+        f"Job description:\n{job_description}"
+    )
+    return await model.call(AtsReport, ATS_SYSTEM, user_prompt)
