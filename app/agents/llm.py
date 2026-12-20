@@ -12,13 +12,27 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 
-# Output ceilings per agent, in tokens. Groq allows 8K tokens per minute per
-# model, so an unbounded reasoning chain could consume a whole minute's budget.
+# Output ceilings per agent, in tokens. These are reasoning models, so their
+# thinking tokens count here too: a ceiling that is too low makes Groq return
+# 400 json_validate_failed, "max completion tokens reached". Each agent has its
+# own 8K per minute, so these fit with room to spare.
+# Groq also enforces an output-tokens-per-minute budget that is not shown in the
+# dashboard table: 1000 for qwen/qwen3.8-27b. A ceiling above it is refused with
+# 429 before anything is generated, so these stay at or below that.
 MAX_TOKENS = {
-    "analyzer": 800,
+    "analyzer": 1000,
     "ats": 1000,
-    "writer": 2000,
-    "reviewer": 800,
+    "writer": 1000,
+    "reviewer": 900,
+}
+
+# How much hidden reasoning each agent may do before answering. Extraction and
+# scoring need little; writing benefits from more.
+REASONING_EFFORT = {
+    "analyzer": "low",
+    "ats": "low",
+    "writer": "medium",
+    "reviewer": "low",
 }
 
 # The Writer needs some freedom of phrasing, the others should stay literal.
@@ -76,6 +90,7 @@ class StructuredModel:
             api_key=settings.groq_key_for(agent),
             temperature=TEMPERATURE[agent],
             max_tokens=MAX_TOKENS[agent],
+            reasoning_effort=REASONING_EFFORT[agent],
         )
 
     async def call(
