@@ -5,6 +5,7 @@ The workflow itself is replaced, so no agent and no model is involved here.
 
 from fastapi.testclient import TestClient
 
+from app.agents.llm import ModelBusyError, ModelOutputError, ModelUnavailableError
 from app.agents.models import GenerateResponse
 from app.core.config import settings
 from app.main import app
@@ -75,6 +76,120 @@ def test_short_job_description_is_rejected(monkeypatch):
     response = client.post(URL, json=body, headers=HEADERS)
 
     assert response.status_code == 422
+
+
+def test_validation_error_uses_our_error_shape(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["job_description"] = "too short"
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert set(payload) == {"error", "request_id", "fields"}
+    assert payload["fields"][0]["field"] == "body.job_description"
+    assert "at least 50" in payload["fields"][0]["problem"]
+
+
+def test_validation_error_does_not_echo_personal_data(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["job_description"] = "too short"
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    text = response.text
+    assert "kiran@example.com" not in text
+    assert "Kiran Paritala" not in text
+    assert "9999999999" not in text
+
+
+def test_overlong_skill_is_rejected(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["profile"]["skills"] = ["x" * 201]
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    assert response.status_code == 422
+    assert response.json()["fields"][0]["field"] == "body.profile.skills.0"
+
+
+def test_hundred_skills_are_accepted(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["profile"]["skills"] = [f"skill {i}" for i in range(100)]
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    assert response.status_code == 200
+
+
+def test_more_than_hundred_skills_are_rejected(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["profile"]["skills"] = [f"skill {i}" for i in range(101)]
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    assert response.status_code == 422
+    assert "at most 100" in response.json()["fields"][0]["problem"]
+
+
+def test_oversized_body_is_rejected(monkeypatch):
+    patch_workflow(monkeypatch)
+    body = valid_body()
+    body["padding"] = "z" * 300_000
+    response = client.post(URL, json=body, headers=HEADERS)
+
+    assert response.status_code == 413
+    payload = response.json()
+    assert payload["error"] == "Request is too large, please shorten the profile"
+    assert "request_id" in payload
+
+
+def test_groq_rate_limit_returns_busy_message(monkeypatch):
+    async def busy(payload, request_id, models=None):
+        raise ModelBusyError("analyzer: Groq is rate limited (429)")
+
+    monkeypatch.setattr("app.api.routes.run_workflow", busy)
+    response = client.post(URL, json=valid_body(), headers=HEADERS)
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "Server is busy currently, please try again later"
+    assert "429" not in response.text
+
+
+def test_groq_failure_returns_502_without_internal_detail(monkeypatch):
+    async def failed(payload, request_id, models=None):
+        raise ModelUnavailableError("writer: Groq rejected the request (400 bad schema)")
+
+    monkeypatch.setattr("app.api.routes.run_workflow", failed)
+    response = client.post(URL, json=valid_body(), headers=HEADERS)
+
+    assert response.status_code == 502
+    assert response.json()["error"] == "The AI service could not complete this request"
+    assert "bad schema" not in response.text
+
+
+def test_unexpected_error_returns_a_clean_500(monkeypatch):
+    async def explode(payload, request_id, models=None):
+        raise ZeroDivisionError("secret internal detail")
+
+    monkeypatch.setattr("app.api.routes.run_workflow", explode)
+    quiet_client = TestClient(app, raise_server_exceptions=False)
+    response = quiet_client.post(URL, json=valid_body(), headers=HEADERS)
+
+    assert response.status_code == 500
+    assert response.json()["error"] == "Internal server error"
+    assert "secret internal detail" not in response.text
+
+
+def test_unusable_model_output_returns_502(monkeypatch):
+    async def unusable(payload, request_id, models=None):
+        raise ModelOutputError("reviewer returned output that did not match its schema")
+
+    monkeypatch.setattr("app.api.routes.run_workflow", unusable)
+    response = client.post(URL, json=valid_body(), headers=HEADERS)
+
+    assert response.status_code == 502
+    assert response.json()["error"] == "The AI model returned an unusable response"
 
 
 def test_missing_profile_is_rejected(monkeypatch):

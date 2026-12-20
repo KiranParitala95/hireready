@@ -3,9 +3,10 @@ import time
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.agents.llm import ModelOutputError
+from app.agents.llm import ModelBusyError, ModelOutputError, ModelUnavailableError
 from app.api.routes import router
 from app.core.config import settings
 from app.core.logging import request_id_var, setup_logging
@@ -14,10 +15,16 @@ from app.core.rate_limit import limiter
 setup_logging(settings.log_level)
 logger = logging.getLogger("hireready")
 
+# Our own limit, reported as JSON by the middleware below. FastAPI's hard limit
+# sits above it and catches a body that arrives without a Content-Length header.
+MAX_BODY_BYTES = 256 * 1024
+HARD_BODY_LIMIT = 1024 * 1024
+
 app = FastAPI(
     title="HireReady",
-    version="0.2.0",
+    version="0.3.0",
     description="Multi-agent resume generation system with ATS optimisation.",
+    max_body_size=HARD_BODY_LIMIT,
 )
 app.include_router(router)
 
@@ -38,10 +45,12 @@ def within_rate_limit(request: Request) -> bool:
     return limiter.allow(f"{client}|api")
 
 
-def error_response(status_code: int, message: str) -> JSONResponse:
+def error_response(status_code: int, message: str, **extra) -> JSONResponse:
+    content = {"error": message, "request_id": request_id_var.get()}
+    content.update(extra)
     return JSONResponse(
         status_code=status_code,
-        content={"error": message, "request_id": request_id_var.get()},
+        content=content,
         headers={"X-Request-ID": request_id_var.get()},
     )
 
@@ -61,6 +70,11 @@ async def add_request_context(request: Request, call_next):
         logger.warning("Rate limit hit on %s", request.url.path)
         return error_response(429, "Rate limit exceeded, please try again later")
 
+    declared_size = request.headers.get("content-length", "")
+    if declared_size.isdigit() and int(declared_size) > MAX_BODY_BYTES:
+        logger.warning("Body of %s bytes refused on %s", declared_size, request.url.path)
+        return error_response(413, "Request is too large, please shorten the profile")
+
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
     logger.info(
@@ -79,10 +93,40 @@ async def handle_http_exception(request: Request, exc: HTTPException) -> JSONRes
     return error_response(exc.status_code, exc.detail)
 
 
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Reports which fields are wrong, never the values that were sent.
+
+    FastAPI's default body echoes the request back, which would return the
+    candidate's name, email and phone inside an error.
+    """
+    fields = [
+        {"field": ".".join(str(part) for part in error["loc"]), "problem": error["msg"]}
+        for error in exc.errors()
+    ]
+    return error_response(422, "Invalid request body", fields=fields)
+
+
 @app.exception_handler(ModelOutputError)
 async def handle_model_output(request: Request, exc: ModelOutputError) -> JSONResponse:
     logger.error("Model output rejected: %s", exc)
     return error_response(502, "The AI model returned an unusable response")
+
+
+@app.exception_handler(ModelBusyError)
+async def handle_model_busy(request: Request, exc: ModelBusyError) -> JSONResponse:
+    logger.warning("Upstream model busy: %s", exc)
+    return error_response(503, "Server is busy currently, please try again later")
+
+
+@app.exception_handler(ModelUnavailableError)
+async def handle_model_unavailable(
+    request: Request, exc: ModelUnavailableError
+) -> JSONResponse:
+    logger.error("Upstream model failed: %s", exc)
+    return error_response(502, "The AI service could not complete this request")
 
 
 @app.exception_handler(Exception)

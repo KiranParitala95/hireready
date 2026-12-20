@@ -33,6 +33,13 @@ def test_verify_with_wrong_key_is_rejected():
     assert response.status_code == 401
 
 
+def test_verify_with_non_ascii_key_is_rejected_not_crashed():
+    # Sent as bytes, because a real client may put any byte in a header.
+    response = client.get(VERIFY_URL, headers={"X-API-Key": "ké y".encode("utf-8")})
+    assert response.status_code == 401
+    assert response.json()["error"] == "Invalid or missing API key"
+
+
 def test_verify_with_correct_key_succeeds():
     response = client.get(VERIFY_URL, headers={"X-API-Key": TEST_KEY})
     assert response.status_code == 200
@@ -77,6 +84,14 @@ def test_rate_limit_window_resets():
         limiter.allow("client-a", now=0.0)
     assert limiter.allow("client-a", now=0.0) is False
     assert limiter.allow("client-a", now=61.0) is True
+
+
+def test_unconfigured_keys_return_503(monkeypatch):
+    monkeypatch.setattr(settings, "api_keys", "")
+    response = client.get(VERIFY_URL, headers={"X-API-Key": TEST_KEY})
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "API keys are not configured"
 
 
 def test_error_body_hides_internals():

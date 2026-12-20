@@ -18,7 +18,10 @@ def require_api_key(api_key: str | None = Security(api_key_header)) -> str:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="API keys are not configured",
         )
-    if not any(compare_digest(api_key or "", key) for key in allowed):
+    # Compared as bytes: compare_digest refuses strings holding non-ASCII
+    # characters, and a header carrying one must give 401, not a server error.
+    supplied = (api_key or "").encode("utf-8")
+    if not any(compare_digest(supplied, key.encode("utf-8")) for key in allowed):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing API key",

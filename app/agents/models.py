@@ -5,7 +5,18 @@ every field to be present. Optional values are therefore declared as a union
 with None rather than being left out.
 """
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+
+# Each entry is capped as well as each list, so one huge string cannot be used
+# to inflate the prompt, exhaust the daily Groq quota or slow the service.
+Skill = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+Certification = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+EducationLine = Annotated[str, StringConstraints(min_length=1, max_length=500)]
+ExperienceLine = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+ProjectLine = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
 
 class ProfileInput(BaseModel):
@@ -14,11 +25,11 @@ class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=120)
     phone: str | None = Field(default=None, max_length=30)
-    skills: list[str] = Field(min_length=1, max_length=60)
-    experience: list[str] = Field(default_factory=list, max_length=30)
-    education: list[str] = Field(default_factory=list, max_length=15)
-    projects: list[str] = Field(default_factory=list, max_length=20)
-    certifications: list[str] = Field(default_factory=list, max_length=20)
+    skills: list[Skill] = Field(min_length=1, max_length=100)
+    experience: list[ExperienceLine] = Field(default_factory=list, max_length=30)
+    education: list[EducationLine] = Field(default_factory=list, max_length=15)
+    projects: list[ProjectLine] = Field(default_factory=list, max_length=20)
+    certifications: list[Certification] = Field(default_factory=list, max_length=20)
 
 
 class ProfileAnalysis(BaseModel):

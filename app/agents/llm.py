@@ -6,6 +6,7 @@ strict mode, and records the tokens spent so Phase 8 can report cost.
 
 from dataclasses import dataclass
 
+import groq
 from langchain_groq import ChatGroq
 from pydantic import BaseModel
 
@@ -33,6 +34,23 @@ MAX_ATTEMPTS = 2
 
 class ModelOutputError(RuntimeError):
     """Raised when the model fails twice to return output matching the schema."""
+
+
+class ModelBusyError(RuntimeError):
+    """Raised when Groq is rate limiting us, timing out or unreachable."""
+
+
+class ModelUnavailableError(RuntimeError):
+    """Raised when Groq rejects the request or fails for any other reason."""
+
+
+# Groq errors that mean "try again shortly" rather than "this request is wrong".
+BUSY_ERRORS = (
+    groq.RateLimitError,
+    groq.APITimeoutError,
+    groq.APIConnectionError,
+    groq.InternalServerError,
+)
 
 
 @dataclass(frozen=True)
@@ -70,7 +88,16 @@ class StructuredModel:
 
         last_error: Exception | None = None
         for _ in range(MAX_ATTEMPTS):
-            result = await runnable.ainvoke(messages)
+            try:
+                result = await runnable.ainvoke(messages)
+            except BUSY_ERRORS as exc:
+                raise ModelBusyError(
+                    f"{self.agent}: Groq is unavailable or rate limited ({exc})"
+                ) from exc
+            except groq.GroqError as exc:
+                raise ModelUnavailableError(
+                    f"{self.agent}: Groq rejected the request ({exc})"
+                ) from exc
             parsed = result.get("parsed")
             if parsed is not None:
                 usage = getattr(result.get("raw"), "usage_metadata", None) or {}
