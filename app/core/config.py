@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     review_score_threshold: int = 7
     resume_rate_limit_per_minute: int = 3
 
+    # Behind a proxy the direct address is the proxy's, so every caller would
+    # share one rate limit. Off by default: when nothing strips the header, a
+    # caller could set it themselves and bypass the limit.
+    trust_proxy_header: bool = False
+
     api_keys: str = ""
     log_level: str = "INFO"
     environment: str = "development"

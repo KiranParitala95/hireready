@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.rate_limit import RATE_LIMIT_PER_MINUTE
 from app.core.rate_limit import RATE_LIMIT_PER_MINUTE, limiter
 from app.main import app
 
@@ -84,6 +85,50 @@ def test_rate_limit_window_resets():
         limiter.allow("client-a", now=0.0)
     assert limiter.allow("client-a", now=0.0) is False
     assert limiter.allow("client-a", now=61.0) is True
+
+
+def test_forwarded_header_is_ignored_by_default():
+    """Without a proxy, a caller must not escape the limit by faking the header."""
+    headers = {"X-API-Key": "wrong-key"}
+    statuses = []
+    for n in range(RATE_LIMIT_PER_MINUTE + 2):
+        spoofed = {**headers, "X-Forwarded-For": f"10.0.0.{n}"}
+        statuses.append(client.get(VERIFY_URL, headers=spoofed).status_code)
+
+    assert statuses[-1] == 429
+
+
+def test_forwarded_header_separates_clients_when_trusted(monkeypatch):
+    monkeypatch.setattr(settings, "trust_proxy_header", True)
+    headers = {"X-API-Key": TEST_KEY}
+
+    first = [
+        client.get(
+            VERIFY_URL, headers={**headers, "X-Forwarded-For": "203.0.113.1"}
+        ).status_code
+        for _ in range(RATE_LIMIT_PER_MINUTE + 1)
+    ]
+    second = client.get(
+        VERIFY_URL, headers={**headers, "X-Forwarded-For": "203.0.113.2"}
+    )
+
+    assert first[-1] == 429
+    assert second.status_code == 200
+
+
+def test_first_address_in_the_chain_is_used(monkeypatch):
+    monkeypatch.setattr(settings, "trust_proxy_header", True)
+    chain = {"X-API-Key": TEST_KEY, "X-Forwarded-For": "203.0.113.7, 70.41.3.18"}
+
+    for _ in range(RATE_LIMIT_PER_MINUTE):
+        client.get(VERIFY_URL, headers=chain)
+    blocked = client.get(VERIFY_URL, headers=chain)
+    other = client.get(
+        VERIFY_URL, headers={"X-API-Key": TEST_KEY, "X-Forwarded-For": "70.41.3.18"}
+    )
+
+    assert blocked.status_code == 429
+    assert other.status_code == 200
 
 
 def test_unconfigured_keys_return_503(monkeypatch):

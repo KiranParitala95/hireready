@@ -32,12 +32,22 @@ app.include_router(router)
 RESUME_PATH_PREFIX = "/api/v1/resume/"
 
 
+def client_address(request: Request) -> str:
+    """The caller's address, read from the proxy header only when configured."""
+    if settings.trust_proxy_header:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
+
+
 def within_rate_limit(request: Request) -> bool:
     """Applies the general API limit, or the tighter one for resume generation."""
     path = request.url.path
     if not path.startswith("/api/"):
         return True
-    client = request.client.host if request.client else "unknown"
+    client = client_address(request)
     if path.startswith(RESUME_PATH_PREFIX):
         return limiter.allow(
             f"{client}|resume", settings.resume_rate_limit_per_minute
