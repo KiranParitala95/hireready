@@ -1,9 +1,12 @@
+from functools import lru_cache
 from secrets import compare_digest
 
 from fastapi import HTTPException, Security, status
 from fastapi.security import APIKeyHeader
 
+from app.agents.llm import StructuredModel
 from app.core.config import settings
+from app.rag.store import DocumentStore, default_store
 
 # auto_error=False so that a missing header reaches our own handler
 # and returns the same JSON error shape as a wrong key.
@@ -27,3 +30,18 @@ def require_api_key(api_key: str | None = Security(api_key_header)) -> str:
             detail="Invalid or missing API key",
         )
     return api_key
+
+
+@lru_cache(maxsize=1)
+def _rag_model() -> StructuredModel:
+    return StructuredModel("rag")
+
+
+def get_store() -> DocumentStore:
+    """The vector store. Overridden in tests with a temporary one."""
+    return default_store()
+
+
+def get_rag_model() -> StructuredModel:
+    """The model that answers document questions. Overridden in tests."""
+    return _rag_model()

@@ -26,6 +26,10 @@ API docs: http://127.0.0.1:8000/docs
 | GET /health | open | Liveness check for the deployment platform |
 | GET /api/v1/auth/verify | X-API-Key | Confirms the caller's API key is accepted |
 | POST /api/v1/resume/generate | X-API-Key | Runs the four agents and returns the tailored resume |
+| POST /api/v1/documents/ingest | X-API-Key | Uploads a resume or job description and stores its chunks |
+| GET /api/v1/documents | X-API-Key | Lists the stored documents |
+| DELETE /api/v1/documents/{document_id} | X-API-Key | Removes one document and its chunks |
+| POST /api/v1/documents/query | X-API-Key | Answers a question from the documents, with sources |
 
 ## Agents
 | Agent | Model | Output |
@@ -40,6 +44,20 @@ Writer once when the score is below REVIEW_SCORE_THRESHOLD or any hard failure i
 found. After one rewrite the result is returned regardless, with warnings.
 Resume generation is limited to RESUME_RATE_LIMIT_PER_MINUTE requests a minute.
 
+## Retrieval (RAG)
+| Step | Tool | Detail |
+|---|---|---|
+| Reading | pdfplumber, python-docx | PDF, DOCX, TXT and MD, up to MAX_UPLOAD_MB |
+| Chunking | own rules plus RecursiveCharacterTextSplitter | resume: section then entry; job description: section only |
+| Embedding | FastEmbed, BAAI/bge-small-en-v1.5 | 384 numbers per chunk, runs locally, no API cost |
+| Storage | ChromaDB | one collection, cosine distance, filtered by doc_type |
+| Answering | Groq (openai/gpt-oss-20b) | answers only from retrieved chunks and cites them |
+
+A resume chunk carries its section and, inside experience or projects, an entry id, so
+the whole job is pulled in when one of its chunks is retrieved. Re-uploading the same
+document id replaces its old chunks. Document questions share the tighter model rate
+limit with resume generation.
+
 Protected endpoints need the header `X-API-Key: <one of the keys in API_KEYS>`.
 Requests are limited to 20 per minute per client. Logs are JSON, one line per request,
 each carrying the request id that is also returned in the `X-Request-ID` response header.
@@ -52,5 +70,6 @@ Folders are added phase by phase, only when they are needed.
 - app/core/logging.py: JSON logging with request ids
 - app/core/rate_limit.py: fixed window rate limiter
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
+- app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
 - run.bat: starts the server
 - tests/: automated tests

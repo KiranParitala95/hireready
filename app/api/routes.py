@@ -1,10 +1,26 @@
-from fastapi import APIRouter, Depends
+from pathlib import PurePath
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.agents.graph import run_workflow
+from app.agents.llm import StructuredModel
 from app.agents.models import GenerateRequest, GenerateResponse
-from app.api.deps import require_api_key
+from app.api.deps import get_rag_model, get_store, require_api_key
 from app.core.config import settings
 from app.core.logging import request_id_var
+from app.rag.answer import answer_question
+from app.rag.chunk import chunk_document
+from app.rag.extract import EmptyDocument, UnsupportedFileType, extract_text
+from app.rag.models import (
+    DeleteResponse,
+    DocumentListResponse,
+    DocType,
+    IngestResponse,
+    QueryRequest,
+    QueryResponse,
+)
+from app.rag.store import DocumentStore
 
 router = APIRouter()
 
@@ -34,3 +50,81 @@ def verify_key() -> dict:
 async def generate_resume(payload: GenerateRequest) -> GenerateResponse:
     """Runs the four agents and returns the tailored resume with its review."""
     return await run_workflow(payload, request_id=request_id_var.get())
+
+
+@router.post(
+    "/api/v1/documents/ingest",
+    tags=["documents"],
+    dependencies=[Depends(require_api_key)],
+    response_model=IngestResponse,
+)
+async def ingest_document(
+    file: UploadFile = File(..., description="PDF, DOCX, TXT or MD file"),
+    doc_type: DocType = Form(..., description="resume or job_description"),
+    store: DocumentStore = Depends(get_store),
+) -> IngestResponse:
+    """Reads an uploaded document, chunks it and stores it for retrieval."""
+    data = await file.read()
+    if len(data) > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(413, f"File is too large, the limit is {settings.max_upload_mb} MB")
+
+    filename = PurePath(file.filename or "upload").name
+    try:
+        text = extract_text(filename, data)
+    except (UnsupportedFileType, EmptyDocument) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    chunks = chunk_document(text, doc_type)
+    document_id = uuid4().hex[:12]
+    stored = store.add_document(document_id, filename, doc_type, chunks)
+    return IngestResponse(
+        document_id=document_id,
+        filename=filename,
+        doc_type=doc_type,
+        chunks=stored,
+        characters=len(text),
+    )
+
+
+@router.get(
+    "/api/v1/documents",
+    tags=["documents"],
+    dependencies=[Depends(require_api_key)],
+    response_model=DocumentListResponse,
+)
+def list_documents(
+    store: DocumentStore = Depends(get_store),
+) -> DocumentListResponse:
+    """Lists the stored documents and how many chunks each holds."""
+    return DocumentListResponse(documents=store.list_documents())
+
+
+@router.delete(
+    "/api/v1/documents/{document_id}",
+    tags=["documents"],
+    dependencies=[Depends(require_api_key)],
+    response_model=DeleteResponse,
+)
+def delete_document(
+    document_id: str, store: DocumentStore = Depends(get_store)
+) -> DeleteResponse:
+    """Removes one document and all of its chunks."""
+    deleted = store.delete_document(document_id)
+    if deleted == 0:
+        raise HTTPException(404, "Document not found")
+    return DeleteResponse(document_id=document_id, deleted_chunks=deleted)
+
+
+@router.post(
+    "/api/v1/documents/query",
+    tags=["documents"],
+    dependencies=[Depends(require_api_key)],
+    response_model=QueryResponse,
+)
+async def query_documents(
+    payload: QueryRequest,
+    store: DocumentStore = Depends(get_store),
+    model: StructuredModel = Depends(get_rag_model),
+) -> QueryResponse:
+    """Answers a question from the stored documents and cites its sources."""
+    return await answer_question(payload, store, model)

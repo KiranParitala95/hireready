@@ -18,11 +18,12 @@ logger = logging.getLogger("hireready")
 # Our own limit, reported as JSON by the middleware below. FastAPI's hard limit
 # sits above it and catches a body that arrives without a Content-Length header.
 MAX_BODY_BYTES = 256 * 1024
-HARD_BODY_LIMIT = 1024 * 1024
+MAX_UPLOAD_BYTES = settings.max_upload_mb * 1024 * 1024
+HARD_BODY_LIMIT = MAX_UPLOAD_BYTES + 1024 * 1024
 
 app = FastAPI(
     title="HireReady",
-    version="0.3.0",
+    version="0.4.0",
     description="Multi-agent resume generation system with ATS optimisation.",
     max_body_size=HARD_BODY_LIMIT,
 )
@@ -30,6 +31,8 @@ app.include_router(router)
 
 
 RESUME_PATH_PREFIX = "/api/v1/resume/"
+INGEST_PATH = "/api/v1/documents/ingest"
+QUERY_PATH = "/api/v1/documents/query"
 
 
 def client_address(request: Request) -> str:
@@ -43,15 +46,13 @@ def client_address(request: Request) -> str:
 
 
 def within_rate_limit(request: Request) -> bool:
-    """Applies the general API limit, or the tighter one for resume generation."""
+    """Applies the general API limit, or the tighter one for model-backed calls."""
     path = request.url.path
     if not path.startswith("/api/"):
         return True
     client = client_address(request)
-    if path.startswith(RESUME_PATH_PREFIX):
-        return limiter.allow(
-            f"{client}|resume", settings.resume_rate_limit_per_minute
-        )
+    if path.startswith(RESUME_PATH_PREFIX) or path == QUERY_PATH:
+        return limiter.allow(f"{client}|model", settings.resume_rate_limit_per_minute)
     return limiter.allow(f"{client}|api")
 
 
@@ -80,10 +81,17 @@ async def add_request_context(request: Request, call_next):
         logger.warning("Rate limit hit on %s", request.url.path)
         return error_response(429, "Rate limit exceeded, please try again later")
 
+    is_upload = request.url.path == INGEST_PATH
+    allowed_bytes = MAX_UPLOAD_BYTES if is_upload else MAX_BODY_BYTES
     declared_size = request.headers.get("content-length", "")
-    if declared_size.isdigit() and int(declared_size) > MAX_BODY_BYTES:
+    if declared_size.isdigit() and int(declared_size) > allowed_bytes:
         logger.warning("Body of %s bytes refused on %s", declared_size, request.url.path)
-        return error_response(413, "Request is too large, please shorten the profile")
+        message = (
+            f"File is too large, the limit is {settings.max_upload_mb} MB"
+            if is_upload
+            else "Request is too large, please shorten the profile"
+        )
+        return error_response(413, message)
 
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - started) * 1000, 2)

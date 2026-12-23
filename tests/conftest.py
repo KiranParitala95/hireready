@@ -4,7 +4,9 @@ No test may reach Groq. Three layers enforce that: outbound sockets are blocked,
 the Groq keys are replaced with dummies, and every agent is given a fake model.
 """
 
+import re
 import socket
+from zlib import crc32
 
 import pytest
 
@@ -27,6 +29,7 @@ GROQ_KEY_FIELDS = (
     "groq_api_key_ats",
     "groq_api_key_writer",
     "groq_api_key_reviewer",
+    "groq_api_key_rag",
 )
 
 
@@ -90,6 +93,69 @@ class FakeModel:
     @property
     def call_count(self) -> int:
         return len(self.calls)
+
+
+class FakeEmbedder:
+    """Word-overlap vectors, so retrieval is testable without downloading a model."""
+
+    dimensions = 64
+
+    def _vector(self, text: str) -> list[float]:
+        vector = [0.0] * self.dimensions
+        words = re.findall(r"[a-z0-9]+", text.lower())
+        for word in words:
+            vector[crc32(word.encode()) % self.dimensions] += 1.0
+        length = sum(value * value for value in vector) ** 0.5
+        return [value / length for value in vector] if length else vector
+
+    def embed_passages(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
+
+
+@pytest.fixture
+def rag_store(tmp_path):
+    """A real ChromaDB store in a temporary folder, with the fake embedder."""
+    from app.rag.store import DocumentStore
+
+    return DocumentStore(path=str(tmp_path / "chroma"), embedder=FakeEmbedder())
+
+
+def sample_resume_text() -> str:
+    return (
+        "KIRAN PARITALA\n"
+        "kiran@example.com | 9999999999\n\n"
+        "SUMMARY\n"
+        "Backend engineer with two years of experience in Python and FastAPI "
+        "services for enterprise clients.\n\n"
+        "SKILLS\n"
+        "Python, FastAPI, PostgreSQL, Docker, SQL, Git\n\n"
+        "EXPERIENCE\n"
+        "Software Engineer, Acme Technologies, 2024 to 2026\n"
+        "- Built REST APIs in FastAPI serving twelve endpoints for billing.\n"
+        "- Tuned PostgreSQL queries and cut report time by forty percent.\n"
+        "Intern, Globex Systems, 2023 to 2024\n"
+        "- Wrote data cleaning scripts in Python for the analytics team.\n\n"
+        "EDUCATION\n"
+        "B.Tech Computer Science, Anna University, 2024\n"
+    )
+
+
+def sample_jd_text() -> str:
+    return (
+        "Backend Engineer\n\n"
+        "ABOUT THE ROLE\n"
+        "We build payment APIs used by enterprise clients across India.\n\n"
+        "RESPONSIBILITIES\n"
+        "- Design and deploy REST APIs in Python.\n"
+        "- Own database schema changes in PostgreSQL.\n"
+        "- Support CI/CD pipelines and containerised deployments.\n\n"
+        "REQUIREMENTS\n"
+        "- Three years of Python experience, including FastAPI or Django.\n"
+        "- Working knowledge of Docker and cloud deployment.\n"
+    )
 
 
 def sample_profile() -> ProfileInput:

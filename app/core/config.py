@@ -17,6 +17,18 @@ class Settings(BaseSettings):
     groq_model_writer: str = "openai/gpt-oss-120b"
     groq_model_reviewer: str = "qwen/qwen3.8-27b"
 
+    # The retrieval answerer. Its key falls back to the shared one, then to the
+    # analyzer's, so the project runs without a fifth account.
+    groq_api_key_rag: str = ""
+    groq_model_rag: str = "openai/gpt-oss-20b"
+
+    chroma_dir: str = "chroma_db"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    chunk_size: int = 800
+    chunk_overlap: int = 120
+    retrieval_top_k: int = 6
+    max_upload_mb: int = 5
+
     review_score_threshold: int = 7
     resume_rate_limit_per_minute: int = 3
 
@@ -36,8 +48,9 @@ class Settings(BaseSettings):
         return [k.strip() for k in self.api_keys.split(",") if k.strip()]
 
     def groq_key_for(self, agent: str) -> str:
-        """Returns the agent's own Groq key, or the shared one when it is unset."""
-        return getattr(self, f"groq_api_key_{agent}", "") or self.groq_api_key
+        """The agent's own key, else the shared one, else the analyzer's."""
+        own = getattr(self, f"groq_api_key_{agent}", "")
+        return own or self.groq_api_key or self.groq_api_key_analyzer
 
     def groq_model_for(self, agent: str) -> str:
         return getattr(self, f"groq_model_{agent}", "") or self.groq_model

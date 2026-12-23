@@ -24,6 +24,7 @@ MAX_TOKENS = {
     "ats": 1000,
     "writer": 1000,
     "reviewer": 900,
+    "rag": 1000,
 }
 
 # How much hidden reasoning each agent may do before answering. Extraction and
@@ -33,6 +34,7 @@ REASONING_EFFORT = {
     "ats": "low",
     "writer": "medium",
     "reviewer": "low",
+    "rag": "low",
 }
 
 # The Writer needs some freedom of phrasing, the others should stay literal.
@@ -41,6 +43,7 @@ TEMPERATURE = {
     "ats": 0.1,
     "writer": 0.4,
     "reviewer": 0.1,
+    "rag": 0.1,
 }
 
 MAX_ATTEMPTS = 2
