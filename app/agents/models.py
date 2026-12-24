@@ -102,6 +102,10 @@ class GenerateResponse(BaseModel):
     review: ReviewReport
     review_passed: bool
     rewrite_count: int
+    grounding_findings: list[str] = Field(
+        default_factory=list,
+        description="Unsupported skills or numbers still present after the rewrite",
+    )
     warnings: list[str]
     timings_ms: dict[str, float]
     usage: dict[str, TokenUsage]

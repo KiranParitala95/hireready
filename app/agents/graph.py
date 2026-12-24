@@ -10,6 +10,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.ats_optimizer import optimize_for_ats
+from app.agents.grounding import check_draft
 from app.agents.llm import AgentModels, AgentResult
 from app.agents.models import (
     AtsReport,
@@ -34,6 +35,7 @@ class GraphState(TypedDict):
     ats: AtsReport | None
     resume: ResumeDraft | None
     review: ReviewReport | None
+    grounding: list[str]
     rewrite_count: int
     timings_ms: dict[str, float]
     usage: dict[str, TokenUsage]
@@ -66,6 +68,8 @@ def needs_rewrite(state: GraphState) -> str:
     review = state["review"]
     if review is None:
         return "finish"
+    if state["grounding"]:
+        return "rewrite"
     if review.hard_failures:
         return "rewrite"
     if review.professionalism_score < settings.review_score_threshold:
@@ -104,8 +108,11 @@ def build_graph(models: AgentModels):
             review=state["review"] if is_rewrite else None,
         )
         name = "writer_rewrite" if is_rewrite else "writer"
+        draft = result.output
         return {
-            "resume": result.output,
+            "resume": draft,
+            # Free, deterministic check for invented skills and numbers.
+            "grounding": check_draft(draft, state["profile"], state["analysis"]),
             "rewrite_count": state["rewrite_count"] + (1 if is_rewrite else 0),
             **_record(state, name, result, started),
         }
@@ -117,6 +124,7 @@ def build_graph(models: AgentModels):
             state["profile"],
             state["job_description"],
             models.reviewer,
+            grounding_findings=state["grounding"],
         )
         name = "reviewer_2" if state["rewrite_count"] else "reviewer"
         return {"review": result.output, **_record(state, name, result, started)}
@@ -178,6 +186,7 @@ async def run_workflow(
             "ats": None,
             "resume": None,
             "review": None,
+            "grounding": [],
             "rewrite_count": 0,
             "timings_ms": {},
             "usage": {},
@@ -185,10 +194,13 @@ async def run_workflow(
     )
 
     review: ReviewReport = final["review"]
-    passed = (
+    findings: list[str] = final["grounding"]
+    reviewer_passed = (
         not review.hard_failures
         and review.professionalism_score >= settings.review_score_threshold
     )
+    # A draft is clean only when the Reviewer and our own check both agree.
+    passed = reviewer_passed and not findings
     return GenerateResponse(
         analysis=final["analysis"],
         ats=final["ats"],
@@ -196,7 +208,8 @@ async def run_workflow(
         review=review,
         review_passed=passed,
         rewrite_count=final["rewrite_count"],
-        warnings=_warnings_from(review, passed),
+        grounding_findings=findings,
+        warnings=_warnings_from(review, reviewer_passed) + findings,
         timings_ms=final["timings_ms"],
         usage=final["usage"],
         request_id=request_id,

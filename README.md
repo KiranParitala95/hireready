@@ -72,6 +72,21 @@ the rule and the request id, never the text. Resume lines such as "prompt
 engineering" or "built jailbreak detection" are not refused: the patterns match
 orders, not keywords.
 
+## Invented fact check
+After the Writer produces a draft, a deterministic check runs on our side. No model
+call, no tokens, same answer every time.
+
+| Check | Rule |
+|---|---|
+| Skills | Every entry in skills_section must appear in the profile. Loose matching, so "Postgres" is accepted against "PostgreSQL" |
+| Years | A years-of-experience claim is compared with the Analyzer's figure, within half a year |
+| Numbers | Every other number in the draft must appear in the profile |
+
+Findings are handed to the Reviewer as hard failures, which triggers the single
+rewrite that already exists. The check runs again on the new draft. Anything still
+unsupported is returned in `grounding_findings` and in `warnings`. A finding never
+fails the request.
+
 ## Personal data
 A resume is personal data, so the service is built to send and keep as little of it
 as possible.
@@ -107,6 +122,7 @@ Folders are added phase by phase, only when they are needed.
 - app/core/rate_limit.py: fixed window rate limiter
 - app/core/guardrails.py: prompt injection patterns and the data boundary
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
+- app/agents/grounding.py: the deterministic invented fact check
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
 - run.bat: starts the server
 - tests/: automated tests

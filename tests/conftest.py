@@ -164,7 +164,12 @@ def sample_profile() -> ProfileInput:
         email="kiran@example.com",
         phone="9999999999",
         skills=["Python", "FastAPI", "SQL"],
-        experience=["Software Engineer at Acme, 2024 to 2026"],
+        # The sample draft quotes "12 endpoints", so the profile must state it:
+        # the grounding check refuses a number the candidate never claimed.
+        experience=[
+            "Software Engineer at Acme, 2024 to 2026, built REST APIs serving "
+            "12 endpoints"
+        ],
         education=["B.Tech Computer Science, 2024"],
         projects=["HireReady, a multi-agent resume tool"],
         certifications=[],
