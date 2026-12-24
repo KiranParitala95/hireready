@@ -7,6 +7,7 @@ from app.agents.models import (
     ReviewReport,
 )
 from app.agents.prompts import WRITER_SYSTEM
+from app.core.guardrails import as_data
 
 
 async def write_resume(
@@ -20,10 +21,10 @@ async def write_resume(
 ) -> AgentResult:
     """Writes the resume content, or rewrites it when the Reviewer rejected a draft."""
     parts = [
-        f"Candidate profile:\n{profile.model_dump_json(indent=2)}",
+        "Candidate profile:\n" + as_data("profile", profile.model_dump_json(indent=2)),
         f"Recruiter assessment:\n{analysis.model_dump_json(indent=2)}",
         f"ATS report:\n{ats.model_dump_json(indent=2)}",
-        f"Job description:\n{job_description}",
+        "Job description:\n" + as_data("job_description", job_description),
     ]
     if previous_draft is not None and review is not None:
         parts.append(f"Previous draft:\n{previous_draft.model_dump_json(indent=2)}")

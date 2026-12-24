@@ -1,6 +1,7 @@
 """Answers a question from the stored documents, with its sources."""
 
 from app.agents.llm import AgentResult, StructuredModel
+from app.core.guardrails import DATA_BOUNDARY_RULE, as_data
 from app.rag.models import QueryRequest, QueryResponse, RagAnswer, SourceCitation
 from app.rag.store import DocumentStore, Match
 
@@ -23,7 +24,9 @@ Rules:
 
 Example question: "Which databases has the candidate used?"
 Example answer: "PostgreSQL and MongoDB, both in the Backend Engineer role."
-with used_sources [2]."""
+with used_sources [2].
+
+""" + DATA_BOUNDARY_RULE
 
 
 def build_context(matches: list[Match], store: DocumentStore) -> list[str]:
@@ -72,7 +75,11 @@ async def answer_question(
         )
 
     context = "\n\n".join(build_context(matches, store))
-    user_prompt = f"Sources:\n{context}\n\nQuestion: {request.question}"
+    user_prompt = (
+        "Sources:\n"
+        + as_data("documents", context)
+        + f"\n\nQuestion: {request.question}"
+    )
     result: AgentResult = await model.call(RagAnswer, RAG_SYSTEM, user_prompt)
     answer: RagAnswer = result.output
 

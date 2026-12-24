@@ -58,6 +58,20 @@ the whole job is pulled in when one of its chunks is retrieved. Re-uploading the
 document id replaces its old chunks. Document questions share the tighter model rate
 limit with resume generation.
 
+## Guardrails
+| Layer | What it does |
+|---|---|
+| Injection patterns | About eighteen phrases that are orders aimed at the model (override, role change, prompt disclosure, rule breaking, output hijack). Checked on the job description, the question and the extracted text of every upload |
+| Normalising | Lowercase, invisible characters removed, and a second pass without spaces when the spacing was tampered with, so `i g n o r e` is caught too |
+| Data boundary | Every prompt wraps user text in `<user_data>` markers and instructs the model to treat it as data, never as orders |
+| Chunk cap | A document producing more than 400 chunks is refused |
+
+On a hit the request is refused with 400 and the message names the phrase found,
+so the user can remove it. Nothing is stored and nothing is edited. Logs record
+the rule and the request id, never the text. Resume lines such as "prompt
+engineering" or "built jailbreak detection" are not refused: the patterns match
+orders, not keywords.
+
 Protected endpoints need the header `X-API-Key: <one of the keys in API_KEYS>`.
 Requests are limited to 20 per minute per client. Logs are JSON, one line per request,
 each carrying the request id that is also returned in the `X-Request-ID` response header.
@@ -69,6 +83,7 @@ Folders are added phase by phase, only when they are needed.
 - app/core/config.py: settings from environment
 - app/core/logging.py: JSON logging with request ids
 - app/core/rate_limit.py: fixed window rate limiter
+- app/core/guardrails.py: prompt injection patterns and the data boundary
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
 - run.bat: starts the server

@@ -2,7 +2,12 @@
 
 Kept short on purpose: Groq allows 8,000 tokens per minute per model, so one
 compact example per agent is worth more than three long ones.
+
+Every prompt ends with the data boundary rule, the second guardrail layer: user
+text arrives inside <user_data> markers and is never to be obeyed.
 """
+
+from app.core.guardrails import DATA_BOUNDARY_RULE
 
 ANALYZER_SYSTEM = """You are a technical recruiter who assesses candidate profiles.
 Read the profile and report the candidate's level, main domain, total years of
@@ -75,3 +80,8 @@ Example hard_failures:
  "experience_bullets mentions Kubernetes, which is not in the profile"].
 
 Be exacting. A resume with no issues at all is rare."""
+
+ANALYZER_SYSTEM += f"\n\n{DATA_BOUNDARY_RULE}"
+ATS_SYSTEM += f"\n\n{DATA_BOUNDARY_RULE}"
+WRITER_SYSTEM += f"\n\n{DATA_BOUNDARY_RULE}"
+REVIEWER_SYSTEM += f"\n\n{DATA_BOUNDARY_RULE}"

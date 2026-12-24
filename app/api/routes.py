@@ -1,3 +1,4 @@
+import logging
 from pathlib import PurePath
 from uuid import uuid4
 
@@ -8,6 +9,11 @@ from app.agents.llm import StructuredModel
 from app.agents.models import GenerateRequest, GenerateResponse
 from app.api.deps import get_rag_model, get_store, require_api_key
 from app.core.config import settings
+from app.core.guardrails import (
+    MAX_CHUNKS_PER_DOCUMENT,
+    check_injection,
+    injection_message,
+)
 from app.core.logging import request_id_var
 from app.rag.answer import answer_question
 from app.rag.chunk import chunk_document
@@ -23,6 +29,15 @@ from app.rag.models import (
 from app.rag.store import DocumentStore
 
 router = APIRouter()
+logger = logging.getLogger("hireready")
+
+
+def refuse_injection(text: str, source: str) -> None:
+    """Rejects text that carries orders aimed at the model. Logs the rule, not the text."""
+    found = check_injection(text)
+    if found:
+        logger.warning("Injection attempt refused in %s", source)
+        raise HTTPException(400, injection_message(found))
 
 
 @router.get("/health", tags=["system"])
@@ -49,6 +64,7 @@ def verify_key() -> dict:
 )
 async def generate_resume(payload: GenerateRequest) -> GenerateResponse:
     """Runs the four agents and returns the tailored resume with its review."""
+    refuse_injection(payload.job_description, "job_description")
     return await run_workflow(payload, request_id=request_id_var.get())
 
 
@@ -74,7 +90,15 @@ async def ingest_document(
     except (UnsupportedFileType, EmptyDocument) as exc:
         raise HTTPException(400, str(exc)) from exc
 
+    refuse_injection(text, "uploaded document")
+
     chunks = chunk_document(text, doc_type)
+    if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
+        raise HTTPException(
+            400,
+            f"Document is too long: it produced {len(chunks)} sections, "
+            f"the limit is {MAX_CHUNKS_PER_DOCUMENT}. Please upload a shorter file.",
+        )
     document_id = uuid4().hex[:12]
     stored = store.add_document(document_id, filename, doc_type, chunks)
     return IngestResponse(
@@ -127,4 +151,5 @@ async def query_documents(
     model: StructuredModel = Depends(get_rag_model),
 ) -> QueryResponse:
     """Answers a question from the stored documents and cites its sources."""
+    refuse_injection(payload.question, "question")
     return await answer_question(payload, store, model)
