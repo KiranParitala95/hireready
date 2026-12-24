@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.agents.llm import ModelBusyError, ModelOutputError, ModelUnavailableError
 from app.api.routes import router
 from app.core.config import settings
+from app.core import metrics
 from app.core.logging import request_id_var, setup_logging
 from app.core.rate_limit import limiter
 
@@ -23,7 +24,7 @@ HARD_BODY_LIMIT = MAX_UPLOAD_BYTES + 1024 * 1024
 
 app = FastAPI(
     title="HireReady",
-    version="0.4.0",
+    version=metrics.VERSION,
     description="Multi-agent resume generation system with ATS optimisation.",
     max_body_size=HARD_BODY_LIMIT,
 )
@@ -56,6 +57,13 @@ def within_rate_limit(request: Request) -> bool:
     return limiter.allow(f"{client}|api")
 
 
+def endpoint_label(request: Request) -> str:
+    """Method plus the route pattern, so one document id does not become a metric."""
+    route = request.scope.get("route")
+    path = getattr(route, "path", None) or "unmatched"
+    return f"{request.method} {path}"
+
+
 def error_response(status_code: int, message: str, **extra) -> JSONResponse:
     content = {"error": message, "request_id": request_id_var.get()}
     content.update(extra)
@@ -79,6 +87,7 @@ async def add_request_context(request: Request, call_next):
 
     if not within_rate_limit(request):
         logger.warning("Rate limit hit on %s", request.url.path)
+        metrics.record_guardrail("rate_limited")
         return error_response(429, "Rate limit exceeded, please try again later")
 
     is_upload = request.url.path == INGEST_PATH
@@ -86,6 +95,7 @@ async def add_request_context(request: Request, call_next):
     declared_size = request.headers.get("content-length", "")
     if declared_size.isdigit() and int(declared_size) > allowed_bytes:
         logger.warning("Body of %s bytes refused on %s", declared_size, request.url.path)
+        metrics.record_guardrail("body_too_large")
         message = (
             f"File is too large, the limit is {settings.max_upload_mb} MB"
             if is_upload
@@ -95,6 +105,7 @@ async def add_request_context(request: Request, call_next):
 
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    metrics.record_request(endpoint_label(request), response.status_code, duration_ms)
     logger.info(
         "%s %s -> %s in %sms",
         request.method,

@@ -30,6 +30,7 @@ API docs: http://127.0.0.1:8000/docs
 | GET /api/v1/documents | X-API-Key | Lists the stored documents |
 | DELETE /api/v1/documents/{document_id} | X-API-Key | Removes one document and its chunks |
 | POST /api/v1/documents/query | X-API-Key | Answers a question from the documents, with sources |
+| GET /api/v1/metrics | X-API-Key | Counters for traffic, latency, guardrails, workflow and tokens |
 
 ## Agents
 | Agent | Model | Output |
@@ -71,6 +72,22 @@ so the user can remove it. Nothing is stored and nothing is edited. Logs record
 the rule and the request id, never the text. Resume lines such as "prompt
 engineering" or "built jailbreak detection" are not refused: the patterns match
 orders, not keywords.
+
+## Monitoring
+Logs answer what happened in one request. `GET /api/v1/metrics` answers what is
+happening overall.
+
+| Group | Reported |
+|---|---|
+| requests | Total, and 2xx, 4xx, 5xx per endpoint, keyed by the route pattern |
+| latency_ms | count, avg, p50, p95, max per endpoint, from a rolling window of 200 samples |
+| guardrails | injection_refused, rate_limited, body_too_large, chunk_cap_refused |
+| workflow | generations, rewrites, grounding_findings, reviews_failed |
+| tokens | input and output per agent, plus the total. A rewrite counts towards the same agent |
+
+Numbers only: no request content and no personal data are recorded. The counters
+live in the process, so they reset on restart and each worker keeps its own. The
+cost figure in money needs a price table per model and belongs to Phase 8.
 
 ## Invented fact check
 After the Writer produces a draft, a deterministic check runs on our side. No model
@@ -121,6 +138,7 @@ Folders are added phase by phase, only when they are needed.
 - app/core/logging.py: JSON logging with request ids
 - app/core/rate_limit.py: fixed window rate limiter
 - app/core/guardrails.py: prompt injection patterns and the data boundary
+- app/core/metrics.py: in-memory counters behind /api/v1/metrics
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
 - app/agents/grounding.py: the deterministic invented fact check
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer

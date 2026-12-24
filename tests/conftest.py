@@ -18,6 +18,7 @@ from app.agents.models import (
     ResumeDraft,
     ReviewReport,
 )
+from app.core import metrics
 from app.core.config import settings
 from app.core.rate_limit import limiter
 
@@ -76,6 +77,7 @@ def test_settings(monkeypatch):
         monkeypatch.setattr(settings, field, "gsk_dummy_key_for_tests")
     monkeypatch.setattr(settings, "api_keys", TEST_API_KEY)
     limiter.reset()
+    metrics.reset()
 
 
 class FakeModel:

@@ -8,6 +8,7 @@ from app.agents.graph import run_workflow
 from app.agents.llm import StructuredModel
 from app.agents.models import GenerateRequest, GenerateResponse
 from app.api.deps import get_rag_model, get_store, require_api_key
+from app.core import metrics
 from app.core.config import settings
 from app.core.guardrails import (
     MAX_CHUNKS_PER_DOCUMENT,
@@ -37,6 +38,7 @@ def refuse_injection(text: str, source: str) -> None:
     found = check_injection(text)
     if found:
         logger.warning("Injection attempt refused in %s", source)
+        metrics.record_guardrail("injection_refused")
         raise HTTPException(400, injection_message(found))
 
 
@@ -54,6 +56,16 @@ def health() -> dict:
 def verify_key() -> dict:
     """Lets a caller confirm its API key is accepted before sending real work."""
     return {"status": "ok", "message": "API key is valid"}
+
+
+@router.get(
+    "/api/v1/metrics",
+    tags=["system"],
+    dependencies=[Depends(require_api_key)],
+)
+def service_metrics() -> dict:
+    """Counters for traffic, latency, guardrails, workflow events and tokens."""
+    return metrics.snapshot()
 
 
 @router.post(
@@ -94,6 +106,7 @@ async def ingest_document(
 
     chunks = chunk_document(text, doc_type)
     if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
+        metrics.record_guardrail("chunk_cap_refused")
         raise HTTPException(
             400,
             f"Document is too long: it produced {len(chunks)} sections, "

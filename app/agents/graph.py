@@ -25,6 +25,7 @@ from app.agents.models import (
 from app.agents.profile_analyzer import analyze_profile
 from app.agents.resume_writer import write_resume
 from app.agents.reviewer import review_resume
+from app.core import metrics
 from app.core.config import settings
 
 
@@ -201,6 +202,14 @@ async def run_workflow(
     )
     # A draft is clean only when the Reviewer and our own check both agree.
     passed = reviewer_passed and not findings
+
+    metrics.record_workflow("generations")
+    metrics.record_workflow("rewrites", final["rewrite_count"])
+    metrics.record_workflow("grounding_findings", len(findings))
+    metrics.record_workflow("reviews_failed", 0 if passed else 1)
+    for agent, usage in final["usage"].items():
+        metrics.record_tokens(agent, usage.input_tokens, usage.output_tokens)
+
     return GenerateResponse(
         analysis=final["analysis"],
         ats=final["ats"],
