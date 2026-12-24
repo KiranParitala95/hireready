@@ -5,7 +5,7 @@ every field to be present. Optional values are therefore declared as a union
 with None rather than being left out.
 """
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -30,6 +30,14 @@ class ProfileInput(BaseModel):
     education: list[EducationLine] = Field(default_factory=list, max_length=15)
     projects: list[ProjectLine] = Field(default_factory=list, max_length=20)
     certifications: list[Certification] = Field(default_factory=list, max_length=20)
+
+    # Contact details reach no agent, so they are left out of every prompt and
+    # never leave this server. Data minimisation, not masking.
+    CONTACT_FIELDS: ClassVar[set[str]] = {"name", "email", "phone"}
+
+    def for_model(self) -> str:
+        """The profile as JSON for a prompt, without the contact details."""
+        return self.model_dump_json(exclude=self.CONTACT_FIELDS, indent=2)
 
 
 class ProfileAnalysis(BaseModel):

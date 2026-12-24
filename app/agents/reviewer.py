@@ -14,7 +14,7 @@ async def review_resume(
     user_prompt = (
         f"Resume content to review:\n{resume.model_dump_json(indent=2)}\n\n"
         + "Candidate profile, the only allowed source of facts:\n"
-        + as_data("profile", profile.model_dump_json(indent=2))
+        + as_data("profile", profile.for_model())
         + "\n\nJob description:\n"
         + as_data("job_description", job_description)
     )

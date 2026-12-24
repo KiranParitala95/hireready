@@ -13,7 +13,7 @@ async def optimize_for_ats(
     """Scores the profile against the job description and finds missing keywords."""
     user_prompt = (
         "Candidate profile:\n"
-        + as_data("profile", profile.model_dump_json(indent=2))
+        + as_data("profile", profile.for_model())
         + f"\n\nRecruiter assessment:\n{analysis.model_dump_json(indent=2)}\n\n"
         + "Job description:\n"
         + as_data("job_description", job_description)

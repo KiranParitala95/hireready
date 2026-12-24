@@ -21,7 +21,7 @@ async def write_resume(
 ) -> AgentResult:
     """Writes the resume content, or rewrites it when the Reviewer rejected a draft."""
     parts = [
-        "Candidate profile:\n" + as_data("profile", profile.model_dump_json(indent=2)),
+        "Candidate profile:\n" + as_data("profile", profile.for_model()),
         f"Recruiter assessment:\n{analysis.model_dump_json(indent=2)}",
         f"ATS report:\n{ats.model_dump_json(indent=2)}",
         "Job description:\n" + as_data("job_description", job_description),

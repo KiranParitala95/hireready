@@ -27,7 +27,9 @@ def test_analyzer_returns_profile_analysis():
 
     assert isinstance(result.output, ProfileAnalysis)
     assert result.total_tokens == 150
-    assert "Kiran Paritala" in model.calls[0][1]
+    # The skills reach the model, the contact details do not.
+    assert "FastAPI" in model.calls[0][1]
+    assert "Kiran Paritala" not in model.calls[0][1]
 
 
 def test_ats_sees_the_job_description():

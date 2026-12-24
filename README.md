@@ -72,6 +72,28 @@ the rule and the request id, never the text. Resume lines such as "prompt
 engineering" or "built jailbreak detection" are not refused: the patterns match
 orders, not keywords.
 
+## Personal data
+A resume is personal data, so the service is built to send and keep as little of it
+as possible.
+
+| Layer | Rule |
+|---|---|
+| Minimisation | Name, email and phone are left out of every prompt. No agent uses them, so they never reach Groq. They appear only in the API response |
+| Redaction | Every log line is cleaned on its way out: email addresses, phone numbers, 12-digit identity numbers and PAN-style numbers are masked. This covers tracebacks and messages from other libraries |
+| Access | Any valid API key can list, query and delete every stored document. There is no per-caller separation yet |
+
+| Question | Answer |
+|---|---|
+| What is stored? | The text of uploaded documents, split into chunks, with their embeddings |
+| Where? | ChromaDB files in the CHROMA_DIR folder, unencrypted, on the server's own disk |
+| For how long? | Until deleted. Use DELETE /api/v1/documents/{document_id} |
+| Who else sees it? | Groq receives the profile content (without the contact fields) and the retrieved chunks, because the models run there |
+| What is never stored? | Request bodies and personal values in logs |
+
+Honest limits: contact details typed inside an experience line still reach the model,
+and the full text of an uploaded document is sent when it is needed to answer a
+question about it.
+
 Protected endpoints need the header `X-API-Key: <one of the keys in API_KEYS>`.
 Requests are limited to 20 per minute per client. Logs are JSON, one line per request,
 each carrying the request id that is also returned in the `X-Request-ID` response header.
