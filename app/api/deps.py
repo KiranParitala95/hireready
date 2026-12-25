@@ -6,7 +6,7 @@ from fastapi.security import APIKeyHeader
 
 from app.agents.llm import StructuredModel
 from app.core.config import settings
-from app.rag.store import DocumentStore, default_store
+from app.rag.store import DocumentStore, StoreUnavailableError, default_store
 
 # auto_error=False so that a missing header reaches our own handler
 # and returns the same JSON error shape as a wrong key.
@@ -39,7 +39,11 @@ def _rag_model() -> StructuredModel:
 
 def get_store() -> DocumentStore:
     """The vector store. Overridden in tests with a temporary one."""
-    return default_store()
+    try:
+        return default_store()
+    except Exception as exc:
+        # An unwritable folder or a broken install must not look like a bug.
+        raise StoreUnavailableError(f"store could not be opened: {exc}") from exc
 
 
 def get_rag_model() -> StructuredModel:

@@ -26,6 +26,7 @@ KNOWN_GUARDRAILS = (
     "rate_limited",
     "body_too_large",
     "chunk_cap_refused",
+    "workflow_timeout",
 )
 KNOWN_WORKFLOW = ("generations", "rewrites", "grounding_findings", "reviews_failed")
 

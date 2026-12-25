@@ -1,7 +1,7 @@
 """ChromaDB storage and retrieval for document chunks."""
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import chromadb
 
@@ -10,6 +10,25 @@ from app.rag.chunk import Chunk
 from app.rag.embed import Embedder, default_embedder
 
 COLLECTION_NAME = "documents"
+
+
+class StoreUnavailableError(RuntimeError):
+    """Raised when ChromaDB or the embedding model cannot be used."""
+
+
+def guarded(method):
+    """Turns any storage or embedding failure into one clear error."""
+
+    @wraps(method)
+    def wrapper(*args, **kwargs):
+        try:
+            return method(*args, **kwargs)
+        except StoreUnavailableError:
+            raise
+        except Exception as exc:
+            raise StoreUnavailableError(f"{method.__name__} failed: {exc}") from exc
+
+    return wrapper
 
 
 @dataclass
@@ -39,6 +58,7 @@ class DocumentStore:
             embedding_function=None,
         )
 
+    @guarded
     def add_document(
         self, document_id: str, filename: str, doc_type: str, chunks: list[Chunk]
     ) -> int:
@@ -67,6 +87,7 @@ class DocumentStore:
         )
         return len(chunks)
 
+    @guarded
     def search(
         self, question: str, top_k: int | None = None, doc_type: str | None = None
     ) -> list[Match]:
@@ -81,6 +102,7 @@ class DocumentStore:
         )
         return _to_matches(result)
 
+    @guarded
     def entry_chunks(self, document_id: str, entry_id: str) -> list[Match]:
         """The other chunks of the same job or project, so an answer sees it whole."""
         if not entry_id:
@@ -95,6 +117,7 @@ class DocumentStore:
         ]
         return sorted(matches, key=lambda match: match.chunk_index)
 
+    @guarded
     def list_documents(self) -> list[dict]:
         result = self.collection.get(include=["metadatas"])
         documents: dict[str, dict] = {}
@@ -111,6 +134,7 @@ class DocumentStore:
             entry["chunks"] += 1
         return sorted(documents.values(), key=lambda item: item["filename"])
 
+    @guarded
     def delete_document(self, document_id: str) -> int:
         existing = self.collection.get(
             where={"document_id": document_id}, include=["metadatas"]

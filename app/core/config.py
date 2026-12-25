@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 6
     max_upload_mb: int = 5
 
+    # Limits chosen from one measured run, where the full workflow took 10.4
+    # seconds and no single call passed 3. They catch a stuck call, not a slow
+    # one. Phase 8 will set them from the p95 reported by /api/v1/metrics.
+    groq_timeout_seconds: int = 30
+    workflow_timeout_seconds: int = 120
+
     review_score_threshold: int = 7
     resume_rate_limit_per_minute: int = 3
 

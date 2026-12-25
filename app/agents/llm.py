@@ -48,6 +48,10 @@ TEMPERATURE = {
 
 MAX_ATTEMPTS = 2
 
+# The Groq client retries on its own as well. Kept at one so the worst case is
+# predictable: at most two attempts here, each retried once inside the client.
+SDK_RETRIES = 1
+
 
 class ModelOutputError(RuntimeError):
     """Raised when the model fails twice to return output matching the schema."""
@@ -59,6 +63,10 @@ class ModelBusyError(RuntimeError):
 
 class ModelUnavailableError(RuntimeError):
     """Raised when Groq rejects the request or fails for any other reason."""
+
+
+class WorkflowTimeoutError(RuntimeError):
+    """Raised when the whole four-agent run exceeds its time budget."""
 
 
 # Groq errors that mean "try again shortly" rather than "this request is wrong".
@@ -94,6 +102,9 @@ class StructuredModel:
             temperature=TEMPERATURE[agent],
             max_tokens=MAX_TOKENS[agent],
             reasoning_effort=REASONING_EFFORT[agent],
+            # "timeout" is the alias of ChatGroq's request_timeout field.
+            timeout=settings.groq_timeout_seconds,
+            max_retries=SDK_RETRIES,
         )
 
     async def call(

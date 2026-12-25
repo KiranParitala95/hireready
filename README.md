@@ -73,6 +73,20 @@ the rule and the request id, never the text. Resume lines such as "prompt
 engineering" or "built jailbreak detection" are not refused: the patterns match
 orders, not keywords.
 
+## Time limits
+Nothing waits forever. Both limits are settings, chosen from one measured run where
+the full workflow took 10.4 seconds and no single call passed 3, so they catch a
+stuck call rather than a slow one.
+
+| Limit | Default | On expiry |
+|---|---|---|
+| GROQ_TIMEOUT_SECONDS | 30 | 503, "Server is busy currently, please try again later" |
+| WORKFLOW_TIMEOUT_SECONDS | 120 | 504, "The request took too long, please try again" |
+
+The Groq client's own retries are fixed at 1, so the worst case stays predictable.
+A ChromaDB or embedding failure returns 503, "Document service is unavailable,
+please try again later", instead of a 500.
+
 ## Monitoring
 Logs answer what happened in one request. `GET /api/v1/metrics` answers what is
 happening overall.

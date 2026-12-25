@@ -6,12 +6,18 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.agents.llm import ModelBusyError, ModelOutputError, ModelUnavailableError
+from app.agents.llm import (
+    ModelBusyError,
+    ModelOutputError,
+    ModelUnavailableError,
+    WorkflowTimeoutError,
+)
 from app.api.routes import router
 from app.core.config import settings
 from app.core import metrics
 from app.core.logging import request_id_var, setup_logging
 from app.core.rate_limit import limiter
+from app.rag.store import StoreUnavailableError
 
 setup_logging(settings.log_level)
 logger = logging.getLogger("hireready")
@@ -156,6 +162,25 @@ async def handle_model_unavailable(
 ) -> JSONResponse:
     logger.error("Upstream model failed: %s", exc)
     return error_response(502, "The AI service could not complete this request")
+
+
+@app.exception_handler(WorkflowTimeoutError)
+async def handle_workflow_timeout(
+    request: Request, exc: WorkflowTimeoutError
+) -> JSONResponse:
+    logger.warning("Workflow timed out: %s", exc)
+    metrics.record_guardrail("workflow_timeout")
+    return error_response(504, "The request took too long, please try again")
+
+
+@app.exception_handler(StoreUnavailableError)
+async def handle_store_unavailable(
+    request: Request, exc: StoreUnavailableError
+) -> JSONResponse:
+    logger.error("Document store unavailable: %s", exc)
+    return error_response(
+        503, "Document service is unavailable, please try again later"
+    )
 
 
 @app.exception_handler(Exception)

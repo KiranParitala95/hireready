@@ -4,6 +4,7 @@ LangGraph is used only to hold the shared state, run the agents in order and
 decide whether one rewrite is needed. Each agent is an ordinary async function.
 """
 
+import asyncio
 import time
 from typing import TypedDict
 
@@ -11,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents.ats_optimizer import optimize_for_ats
 from app.agents.grounding import check_draft
-from app.agents.llm import AgentModels, AgentResult
+from app.agents.llm import AgentModels, AgentResult, WorkflowTimeoutError
 from app.agents.models import (
     AtsReport,
     GenerateRequest,
@@ -179,20 +180,26 @@ async def run_workflow(
 ) -> GenerateResponse:
     """Runs the four agents and returns the combined, validated result."""
     graph = build_graph(models) if models is not None else _default()
-    final = await graph.ainvoke(
-        {
-            "profile": request.profile,
-            "job_description": request.job_description,
-            "analysis": None,
-            "ats": None,
-            "resume": None,
-            "review": None,
-            "grounding": [],
-            "rewrite_count": 0,
-            "timings_ms": {},
-            "usage": {},
-        }
-    )
+    initial = {
+        "profile": request.profile,
+        "job_description": request.job_description,
+        "analysis": None,
+        "ats": None,
+        "resume": None,
+        "review": None,
+        "grounding": [],
+        "rewrite_count": 0,
+        "timings_ms": {},
+        "usage": {},
+    }
+    try:
+        final = await asyncio.wait_for(
+            graph.ainvoke(initial), timeout=settings.workflow_timeout_seconds
+        )
+    except TimeoutError as exc:
+        raise WorkflowTimeoutError(
+            f"workflow exceeded {settings.workflow_timeout_seconds} seconds"
+        ) from exc
 
     review: ReviewReport = final["review"]
     findings: list[str] = final["grounding"]
