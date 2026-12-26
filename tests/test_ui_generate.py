@@ -21,6 +21,10 @@ class StubClient:
     def health(self) -> dict:
         return {"status": "ok", "environment": "test"}
 
+    def list_documents(self) -> list[dict]:
+        # Every tab renders on each run, so the documents screen needs this too.
+        return []
+
     def generate_resume(self, profile, job_description) -> dict:
         self.calls.append((profile, job_description))
         if self.error:
