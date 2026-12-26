@@ -42,6 +42,18 @@ def refuse_injection(text: str, source: str) -> None:
         raise HTTPException(400, injection_message(found))
 
 
+@router.get("/", tags=["system"], include_in_schema=False)
+def root() -> dict:
+    """A plain signpost, so the base address does not look dead in a browser."""
+    return {
+        "service": "HireReady",
+        "version": metrics.VERSION,
+        "docs": "/docs",
+        "health": "/health",
+        "ui": "Run run_ui.bat, then open http://localhost:8501",
+    }
+
+
 @router.get("/health", tags=["system"])
 def health() -> dict:
     """Open endpoint, polled by the deployment platform to check the service is alive."""

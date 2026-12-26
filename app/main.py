@@ -5,6 +5,7 @@ import uuid
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.agents.llm import (
     ModelBusyError,
@@ -124,7 +125,9 @@ async def add_request_context(request: Request, call_next):
 
 
 @app.exception_handler(HTTPException)
+@app.exception_handler(StarletteHTTPException)
 async def handle_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
+    """Covers Starlette's own 404 and 405 too, so every error has one shape."""
     return error_response(exc.status_code, exc.detail)
 
 
