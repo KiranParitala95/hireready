@@ -43,7 +43,11 @@ back to the first key in `API_KEYS`, and both can be changed in its sidebar.
 | Profile Analyzer | openai/gpt-oss-20b | candidate level, domain, years, strengths, gaps |
 | ATS Optimizer | openai/gpt-oss-20b | ats score, matched and missing keywords, suggestions |
 | Resume Writer | openai/gpt-oss-120b | summary, experience bullets, skills, projects |
-| Reviewer | qwen/qwen3.8-27b | professionalism score, hard failures, suggestions |
+| Reviewer | openai/gpt-oss-120b | professionalism score, hard failures, suggestions |
+
+Each agent uses its own Groq account, so the four do not share a quota. The Reviewer
+was moved off qwen/qwen3.8-27b because that model's output-tokens-per-minute cap of
+1000 cannot serve the two review calls a rewrite needs.
 
 The orchestrator is a LangGraph workflow. The Reviewer sends the draft back to the
 Writer once when the score is below REVIEW_SCORE_THRESHOLD or any hard failure is

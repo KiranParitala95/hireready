@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     groq_model_analyzer: str = "openai/gpt-oss-20b"
     groq_model_ats: str = "openai/gpt-oss-20b"
     groq_model_writer: str = "openai/gpt-oss-120b"
-    groq_model_reviewer: str = "qwen/qwen3.8-27b"
+    # Was qwen/qwen3.8-27b. Its output-tokens-per-minute cap is 1000, and a run
+    # with a rewrite makes two Reviewer calls, so every such run failed with 429.
+    groq_model_reviewer: str = "openai/gpt-oss-120b"
 
     # The retrieval answerer. Its key falls back to the shared one, then to the
     # analyzer's, so the project runs without a fifth account.

@@ -22,7 +22,12 @@ from app.core.config import settings
 MAX_TOKENS = {
     "analyzer": 1000,
     "ats": 1000,
-    "writer": 1000,
+    # The Writer needs more room than the rest: a rewrite prompt also carries
+    # the previous draft and the review, and reasoning tokens come out of the
+    # same ceiling. At 1000 the rewrite failed live with json_validate_failed,
+    # "max completion tokens reached". Probed on 25 Dec 2026: this account
+    # accepts at least 2000 for openai/gpt-oss-120b.
+    "writer": 1800,
     "reviewer": 900,
     "rag": 1000,
 }
