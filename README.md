@@ -117,7 +117,8 @@ please try again later", instead of a 500.
 
 ## Monitoring
 Logs answer what happened in one request. `GET /api/v1/metrics` answers what is
-happening overall.
+happening overall. It is admin only: the key must be one of `ADMIN_API_KEYS`. The
+UI shows the same figures on its Status tab.
 
 | Group | Reported |
 |---|---|
@@ -154,7 +155,7 @@ as possible.
 |---|---|
 | Minimisation | Name, email and phone are left out of every prompt. No agent uses them, so they never reach Groq. They appear only in the API response |
 | Redaction | Every log line is cleaned on its way out: email addresses, phone numbers, 12-digit identity numbers and PAN-style numbers are masked. This covers tracebacks and messages from other libraries |
-| Access | Any valid API key can list, query and delete every stored document. There is no per-caller separation yet |
+| Access | Any valid API key can list, query and delete every stored document. There is no per-caller separation yet. Operational figures are separate: only an admin key reads `/api/v1/metrics` |
 
 | Question | Answer |
 |---|---|
@@ -184,6 +185,6 @@ Folders are added phase by phase, only when they are needed.
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
 - app/agents/grounding.py: the deterministic invented fact check
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
-- ui/: Streamlit app, its API client and screens
+- ui/: Streamlit app, its API client and the four screens (generate, documents, chat, status)
 - run.bat and run_ui.bat: start the API and the UI
 - tests/: automated tests
