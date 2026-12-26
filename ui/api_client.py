@@ -143,7 +143,15 @@ class ApiClient:
 
         if response.status_code >= 400:
             raise _error_from(response)
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as exc:
+            # Usually the wrong address: a web page answered instead of the API.
+            raise ApiError(
+                f"{self.base_url} did not return JSON. "
+                "Check the API URL: it should point at the API, not the UI.",
+                status_code=response.status_code,
+            ) from exc
 
 
 def _error_from(response: httpx.Response) -> ApiError:

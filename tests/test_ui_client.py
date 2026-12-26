@@ -139,6 +139,17 @@ def test_generation_waits_longer_than_other_calls():
     assert GENERATE_TIMEOUT > 120
 
 
+def test_html_answer_is_reported_as_a_wrong_address():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html><body>a web page</body></html>")
+
+    with pytest.raises(ApiError) as error:
+        client_with(handler).health()
+
+    assert "did not return JSON" in str(error.value)
+    assert "not the UI" in str(error.value)
+
+
 def test_upload_sends_the_file_and_the_doc_type():
     seen = {}
 
