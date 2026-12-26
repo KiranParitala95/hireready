@@ -31,12 +31,23 @@ def upload_form(client: ApiClient, key_prefix: str) -> None:
     )
     label = st.radio("Type", list(DOC_TYPES), horizontal=True, key=f"{key_prefix}-type")
 
+    # The picker keeps the file after an upload, so the same press could store
+    # it twice. The last upload is remembered and refused politely.
+    done_key = f"{key_prefix}-last-upload"
+    chosen = (uploaded.name, uploaded.size, label) if uploaded else None
+
     if st.button(
         "Upload",
         type="primary",
         disabled=uploaded is None,
         key=f"{key_prefix}-upload",
     ):
+        if st.session_state.get(done_key) == chosen:
+            st.info(
+                f"{uploaded.name} is already stored. Choose another file, or "
+                "delete it in the Documents tab first."
+            )
+            return
         with st.spinner("Reading, chunking and embedding the document"):
             try:
                 result = client.ingest(
@@ -46,6 +57,7 @@ def upload_form(client: ApiClient, key_prefix: str) -> None:
                 show_error(error)
                 return
         forget_documents()
+        st.session_state[done_key] = chosen
         st.success(
             f"Stored {result['filename']} as {result['doc_type']}: "
             f"{result['chunks']} chunks from {result['characters']} characters."

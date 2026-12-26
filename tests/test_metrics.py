@@ -10,6 +10,7 @@ from app.agents.models import GenerateRequest
 from app.core import metrics
 from app.main import app
 from tests.conftest import (
+    TEST_ADMIN_KEY,
     TEST_API_KEY,
     FakeModel,
     sample_analysis,
@@ -21,16 +22,32 @@ from tests.conftest import (
 )
 
 HEADERS = {"X-API-Key": TEST_API_KEY}
+ADMIN_HEADERS = {"X-API-Key": TEST_ADMIN_KEY}
 METRICS_URL = "/api/v1/metrics"
 client = TestClient(app)
 
 
 def read_metrics() -> dict:
-    return client.get(METRICS_URL, headers=HEADERS).json()
+    return client.get(METRICS_URL, headers=ADMIN_HEADERS).json()
 
 
-def test_metrics_endpoint_needs_an_api_key():
-    assert client.get(METRICS_URL).status_code == 401
+def test_metrics_endpoint_needs_a_key():
+    assert client.get(METRICS_URL).status_code == 403
+
+
+def test_an_ordinary_key_cannot_read_the_metrics():
+    response = client.get(METRICS_URL, headers=HEADERS)
+
+    assert response.status_code == 403
+    assert "admin" in response.json()["error"].lower()
+
+
+def test_metrics_are_refused_when_no_admin_key_is_configured(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "admin_api_keys", "")
+
+    assert client.get(METRICS_URL, headers=ADMIN_HEADERS).status_code == 503
 
 
 def test_requests_are_counted_by_endpoint_and_status_class():

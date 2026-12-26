@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from app.agents.graph import run_workflow
 from app.agents.llm import StructuredModel
 from app.agents.models import GenerateRequest, GenerateResponse
-from app.api.deps import get_rag_model, get_store, require_api_key
+from app.api.deps import get_rag_model, get_store, require_admin_key, require_api_key
 from app.core import metrics
 from app.core.config import settings
 from app.core.guardrails import (
@@ -57,7 +57,12 @@ def root() -> dict:
 @router.get("/health", tags=["system"])
 def health() -> dict:
     """Open endpoint, polled by the deployment platform to check the service is alive."""
-    return {"status": "ok", "environment": settings.environment}
+    # The version makes a stale server obvious, as one was during Phase 6.
+    return {
+        "status": "ok",
+        "environment": settings.environment,
+        "version": metrics.VERSION,
+    }
 
 
 @router.get(
@@ -73,10 +78,13 @@ def verify_key() -> dict:
 @router.get(
     "/api/v1/metrics",
     tags=["system"],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_admin_key)],
 )
 def service_metrics() -> dict:
-    """Counters for traffic, latency, guardrails, workflow events and tokens."""
+    """Counters for traffic, latency, guardrails, workflow events and tokens.
+
+    Admin only: these are operational figures, not a caller's own data.
+    """
     return metrics.snapshot()
 
 

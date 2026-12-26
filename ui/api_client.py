@@ -20,7 +20,7 @@ DEFAULT_TIMEOUT = 30.0
 
 STATUS_MESSAGES = {
     401: "API key is missing or wrong. Check the sidebar.",
-    403: "This API key is not allowed to do that.",
+    403: "This key is not allowed to do that. The metrics need an admin key.",
     404: "Not found.",
     413: "That file is too large.",
     429: "Too many requests. Please wait a minute and try again.",
@@ -58,6 +58,16 @@ def env_api_key() -> str:
     if key:
         return key
     first, _, _ = os.getenv("API_KEYS", "").partition(",")
+    return first.strip()
+
+
+def env_admin_key() -> str:
+    """The metrics endpoint needs its own key, kept apart from the usual one."""
+    load_dotenv()
+    key = os.getenv("HIREREADY_ADMIN_KEY", "").strip()
+    if key:
+        return key
+    first, _, _ = os.getenv("ADMIN_API_KEYS", "").partition(",")
     return first.strip()
 
 

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     trust_proxy_header: bool = False
 
     api_keys: str = ""
+    # Metrics are operational data: latency, guardrail hits, token spend. They
+    # need their own key, separate from the keys that generate resumes.
+    admin_api_keys: str = ""
     log_level: str = "INFO"
     environment: str = "development"
 
@@ -54,6 +57,10 @@ class Settings(BaseSettings):
     @property
     def api_key_list(self) -> list[str]:
         return [k.strip() for k in self.api_keys.split(",") if k.strip()]
+
+    @property
+    def admin_key_list(self) -> list[str]:
+        return [k.strip() for k in self.admin_api_keys.split(",") if k.strip()]
 
     def groq_key_for(self, agent: str) -> str:
         """The agent's own key, else the shared one, else the analyzer's."""

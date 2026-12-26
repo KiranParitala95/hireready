@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.core.rate_limit import limiter
 
 TEST_API_KEY = "test-key-123"
+TEST_ADMIN_KEY = "test-admin-key-999"
 
 GROQ_KEY_FIELDS = (
     "groq_api_key",
@@ -76,6 +77,7 @@ def test_settings(monkeypatch):
     for field in GROQ_KEY_FIELDS:
         monkeypatch.setattr(settings, field, "gsk_dummy_key_for_tests")
     monkeypatch.setattr(settings, "api_keys", TEST_API_KEY)
+    monkeypatch.setattr(settings, "admin_api_keys", TEST_ADMIN_KEY)
     limiter.reset()
     metrics.reset()
 

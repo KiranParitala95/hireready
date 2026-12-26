@@ -25,6 +25,18 @@ The UI is an ordinary client of the API: it imports nothing from `app/` and send
 same `X-API-Key` header. It reads `HIREREADY_API_URL` and `HIREREADY_API_KEY`, falls
 back to the first key in `API_KEYS`, and both can be changed in its sidebar.
 
+## The UI
+| Tab | What it does |
+|---|---|
+| Resume | The profile form, a sample profile for the demo, then the ATS score, the written resume, warnings and a run detail panel |
+| Documents | Upload a resume or job description (PDF, DOCX, TXT, MD, up to 5 MB), see the stored list with chunk counts, delete one |
+| Chat | Upload and then ask questions, answered only from the documents, each answer listing the passages used. The last six turns are sent, so a short follow-up is understood |
+| Status | Health, latency per endpoint with p50 and p95, guardrail and workflow counters, and tokens per agent. Needs an admin key |
+
+Background reads (the document list, health, metrics) are cached in the browser
+session for 15 seconds, because every redraw renders all four tabs and the API allows
+20 requests a minute.
+
 ## Endpoints
 | Method and path | Auth | Purpose |
 |---|---|---|
@@ -35,7 +47,14 @@ back to the first key in `API_KEYS`, and both can be changed in its sidebar.
 | GET /api/v1/documents | X-API-Key | Lists the stored documents |
 | DELETE /api/v1/documents/{document_id} | X-API-Key | Removes one document and its chunks |
 | POST /api/v1/documents/query | X-API-Key | Answers a question from the documents, with sources |
-| GET /api/v1/metrics | X-API-Key | Counters for traffic, latency, guardrails, workflow and tokens |
+| GET /api/v1/metrics | X-API-Key, admin | Counters for traffic, latency, guardrails, workflow and tokens |
+
+Two levels of access. The keys in `API_KEYS` may use the service. Only the keys in
+`ADMIN_API_KEYS` may read the metrics, because latency, guardrail hits and token spend
+are operational data, not a caller's own data. An ordinary key gets 403, and the
+endpoint answers 503 while no admin key is configured. The UI asks for the admin key
+on the Status tab, pre-filled from `HIREREADY_ADMIN_KEY` or the first key in
+`ADMIN_API_KEYS`.
 
 ## Agents
 | Agent | Model | Output |

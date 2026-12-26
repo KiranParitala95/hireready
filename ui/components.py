@@ -7,26 +7,34 @@ import streamlit as st
 from ui.api_client import ApiClient, ApiError
 
 DOCUMENTS_CACHE = "documents_cache"
-DOCUMENTS_TTL = 15.0
+CACHE_TTL = 15.0
+
+
+def cached(key: str, loader) -> object:
+    """Every redraw renders all four tabs, and a chat question costs two redraws.
+
+    Without this cache the background reads alone would spend the API's limit
+    of 20 requests a minute, and the real work would be refused with 429.
+    """
+    entry = st.session_state.get(key)
+    if entry and time.monotonic() - entry[0] < CACHE_TTL:
+        return entry[1]
+    value = loader()
+    st.session_state[key] = (time.monotonic(), value)
+    return value
+
+
+def forget(key: str) -> None:
+    st.session_state.pop(key, None)
 
 
 def cached_documents(client: ApiClient) -> list[dict]:
-    """Every redraw renders all tabs, and a chat question causes two redraws.
-
-    Without this cache the document list alone would spend the API's limit of
-    20 requests a minute, and the question itself would be refused with 429.
-    """
-    cached = st.session_state.get(DOCUMENTS_CACHE)
-    if cached and time.monotonic() - cached[0] < DOCUMENTS_TTL:
-        return cached[1]
-    documents = client.list_documents()
-    st.session_state[DOCUMENTS_CACHE] = (time.monotonic(), documents)
-    return documents
+    return cached(DOCUMENTS_CACHE, client.list_documents)
 
 
 def forget_documents() -> None:
     """After an upload or a delete the list must be read again."""
-    st.session_state.pop(DOCUMENTS_CACHE, None)
+    forget(DOCUMENTS_CACHE)
 
 
 def show_error(error: ApiError) -> None:

@@ -61,9 +61,15 @@ def _from_docx(data: bytes) -> str:
     return "\n".join(lines)
 
 
+# A PDF often draws its bullets with font-private characters, which come out of
+# extraction as boxes. They carry no meaning, so they are dropped.
+UNPRINTABLE = re.compile(r"[-�]")
+
+
 def tidy(text: str) -> str:
     """Normalises line endings, trims trailing spaces, collapses blank runs."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = UNPRINTABLE.sub(" ", text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

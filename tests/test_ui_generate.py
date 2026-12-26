@@ -18,8 +18,13 @@ class StubClient:
         self.error = error
         self.calls: list[tuple] = []
 
+    base_url = "http://127.0.0.1:8000"
+
     def health(self) -> dict:
         return {"status": "ok", "environment": "test"}
+
+    def metrics(self) -> dict:
+        return {}
 
     def list_documents(self) -> list[dict]:
         # Every tab renders on each run, so the documents screen needs this too.

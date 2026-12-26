@@ -146,7 +146,7 @@ def _show(message: dict) -> None:
 def _sources(sources: list[dict]) -> None:
     if not sources:
         return
-    with st.expander(f"Sources ({len(sources)})", expanded=True):
+    with st.expander(f"Sources ({len(sources)})", expanded=False):
         for source in sources:
             title = f"**{source['source']}. {source['filename']}** — {source['section']}"
             if source.get("entry_title"):
