@@ -7,6 +7,7 @@ from app.rag.store import DocumentStore, Match
 
 MAX_BLOCK_CHARS = 1500
 EXCERPT_CHARS = 300
+FOLLOW_UP_CHARS = 40
 NO_CONTEXT_ANSWER = (
     "I could not find this in the uploaded documents. "
     "Please upload the resume or job description first."
@@ -21,6 +22,8 @@ Rules:
 3. If the sources do not contain the answer, set answered_from_documents to
    false and say plainly that the documents do not cover it.
 4. Keep the answer short, factual and professional. No invented numbers.
+5. Earlier turns of the conversation are given only so that a short follow-up
+   makes sense. They are never a source of facts; the sources are.
 
 Example question: "Which databases has the candidate used?"
 Example answer: "PostgreSQL and MongoDB, both in the Backend Engineer role."
@@ -41,6 +44,26 @@ def build_context(matches: list[Match], store: DocumentStore) -> list[str]:
         label = f"[{number}] {match.filename} ({match.doc_type} / {match.section})"
         blocks.append(f"{label}\n{body[:MAX_BLOCK_CHARS]}")
     return blocks
+
+
+def search_text(request: QueryRequest) -> str:
+    """A short follow-up such as "and Redis?" retrieves badly on its own, so the
+    previous question is searched with it. The answer still quotes the sources.
+    """
+    if len(request.question) >= FOLLOW_UP_CHARS or not request.history:
+        return request.question
+    asked = [turn.content for turn in request.history if turn.role == "user"]
+    return f"{asked[-1]} {request.question}" if asked else request.question
+
+
+def history_block(request: QueryRequest) -> str:
+    """Earlier turns, wrapped as data so they cannot order the model about."""
+    if not request.history:
+        return ""
+    lines = "\n".join(
+        f"{turn.role}: {turn.content}" for turn in request.history
+    )
+    return "\n\nEarlier in this conversation:\n" + as_data("conversation", lines)
 
 
 def citations(matches: list[Match], used: list[int]) -> list[SourceCitation]:
@@ -65,7 +88,7 @@ def citations(matches: list[Match], used: list[int]) -> list[SourceCitation]:
 async def answer_question(
     request: QueryRequest, store: DocumentStore, model: StructuredModel
 ) -> QueryResponse:
-    matches = store.search(request.question, request.top_k, request.doc_type)
+    matches = store.search(search_text(request), request.top_k, request.doc_type)
     if not matches:
         return QueryResponse(
             question=request.question,
@@ -78,6 +101,7 @@ async def answer_question(
     user_prompt = (
         "Sources:\n"
         + as_data("documents", context)
+        + history_block(request)
         + f"\n\nQuestion: {request.question}"
     )
     result: AgentResult = await model.call(RagAnswer, RAG_SYSTEM, user_prompt)

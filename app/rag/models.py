@@ -57,10 +57,22 @@ class DeleteResponse(BaseModel):
     deleted_chunks: int
 
 
+class ChatTurn(BaseModel):
+    """One earlier message, sent by the client so follow-ups make sense."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class QueryRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
     doc_type: DocType | None = None
     top_k: int | None = Field(default=None, ge=1, le=12)
+    history: list[ChatTurn] = Field(
+        default_factory=list,
+        max_length=6,
+        description="The last few turns, oldest first. Context only, never a source.",
+    )
 
 
 class QueryResponse(BaseModel):

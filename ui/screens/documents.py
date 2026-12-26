@@ -3,7 +3,7 @@
 import streamlit as st
 
 from ui.api_client import ApiClient, ApiError
-from ui.components import show_error
+from ui.components import cached_documents, forget_documents, show_error
 
 ALLOWED_TYPES = ["pdf", "docx", "txt", "md"]
 DOC_TYPES = {"Resume": "resume", "Job description": "job_description"}
@@ -11,25 +11,32 @@ DOC_TYPES = {"Resume": "resume", "Job description": "job_description"}
 
 def render(client: ApiClient) -> None:
     st.subheader("Your documents")
-    _upload_form(client)
+    upload_form(client, "documents")
     st.divider()
     _document_list(client)
 
 
-def _upload_form(client: ApiClient) -> None:
+def upload_form(client: ApiClient, key_prefix: str) -> None:
+    """Shared with the chat screen, so the keys must differ per screen."""
     uploaded = st.file_uploader(
         "Upload a resume or a job description",
         type=ALLOWED_TYPES,
         accept_multiple_files=False,
+        key=f"{key_prefix}-file",
     )
     st.caption(
         "PDF, DOCX, TXT or MD, up to 5 MB. A scanned PDF has no text in it and must "
         "be converted first. The first upload takes a few seconds while the "
         "embedding model loads."
     )
-    label = st.radio("Type", list(DOC_TYPES), horizontal=True)
+    label = st.radio("Type", list(DOC_TYPES), horizontal=True, key=f"{key_prefix}-type")
 
-    if st.button("Upload", type="primary", disabled=uploaded is None):
+    if st.button(
+        "Upload",
+        type="primary",
+        disabled=uploaded is None,
+        key=f"{key_prefix}-upload",
+    ):
         with st.spinner("Reading, chunking and embedding the document"):
             try:
                 result = client.ingest(
@@ -38,6 +45,7 @@ def _upload_form(client: ApiClient) -> None:
             except ApiError as error:
                 show_error(error)
                 return
+        forget_documents()
         st.success(
             f"Stored {result['filename']} as {result['doc_type']}: "
             f"{result['chunks']} chunks from {result['characters']} characters."
@@ -46,7 +54,7 @@ def _upload_form(client: ApiClient) -> None:
 
 def _document_list(client: ApiClient) -> None:
     try:
-        documents = client.list_documents()
+        documents = cached_documents(client)
     except ApiError as error:
         show_error(error)
         return
@@ -75,5 +83,6 @@ def _delete(client: ApiClient, document: dict) -> None:
     except ApiError as error:
         show_error(error)
         return
+    forget_documents()
     st.success(f"Deleted {document['filename']}.")
     st.rerun()

@@ -106,14 +106,11 @@ def test_store_failure_is_shown_as_a_message(monkeypatch):
 def test_upload_button_is_disabled_until_a_file_is_chosen(monkeypatch):
     result = start(monkeypatch, StubClient())
 
-    upload_button = next(
-        button for button in result.button if button.label == "Upload"
-    )
-    assert upload_button.disabled is True
+    assert result.button(key="documents-upload").disabled is True
 
 
 @pytest.mark.parametrize("doc_type", ["Resume", "Job description"])
 def test_both_document_types_are_offered(monkeypatch, doc_type):
     result = start(monkeypatch, StubClient())
 
-    assert doc_type in result.radio[0].options
+    assert doc_type in result.radio(key="documents-type").options

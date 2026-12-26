@@ -177,4 +177,7 @@ async def query_documents(
 ) -> QueryResponse:
     """Answers a question from the stored documents and cites its sources."""
     refuse_injection(payload.question, "question")
+    # The history is sent by the client, so it is user text like any other.
+    for turn in payload.history:
+        refuse_injection(turn.content, "conversation history")
     return await answer_question(payload, store, model)

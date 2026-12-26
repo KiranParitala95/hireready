@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ui import api_client  # noqa: E402
 from ui.api_client import ApiError  # noqa: E402
-from ui.screens import documents, generate  # noqa: E402
+from ui.screens import chat, documents, generate  # noqa: E402
 
 st.set_page_config(page_title="HireReady", page_icon="📄", layout="wide")
 
@@ -53,7 +53,7 @@ def main() -> None:
     with documents_tab:
         documents.render(client)
     with chat_tab:
-        st.info("Chat over your documents arrives in step 4.")
+        chat.render(client)
     with status_tab:
         st.info("Health and metrics arrive in step 5.")
 

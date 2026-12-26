@@ -102,13 +102,19 @@ class ApiClient:
         return self._call("DELETE", f"/api/v1/documents/{document_id}")
 
     def query(
-        self, question: str, doc_type: str | None = None, top_k: int | None = None
+        self,
+        question: str,
+        doc_type: str | None = None,
+        top_k: int | None = None,
+        history: list[dict] | None = None,
     ) -> dict:
         body: dict = {"question": question}
         if doc_type:
             body["doc_type"] = doc_type
         if top_k:
             body["top_k"] = top_k
+        if history:
+            body["history"] = history
         return self._call("POST", "/api/v1/documents/query", json=body)
 
     def metrics(self) -> dict:
