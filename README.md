@@ -15,10 +15,15 @@ cp .env.example .env         # then add your keys
 
 ## Run
 ```
-.\run.bat                    # starts the server at http://127.0.0.1:8000
+.\run.bat                    # API at http://127.0.0.1:8000
+.\run_ui.bat                 # UI at http://localhost:8501, needs the API running
 pytest                       # runs the tests
 ```
 API docs: http://127.0.0.1:8000/docs
+
+The UI is an ordinary client of the API: it imports nothing from `app/` and sends the
+same `X-API-Key` header. It reads `HIREREADY_API_URL` and `HIREREADY_API_KEY`, falls
+back to the first key in `API_KEYS`, and both can be changed in its sidebar.
 
 ## Endpoints
 | Method and path | Auth | Purpose |
@@ -156,5 +161,6 @@ Folders are added phase by phase, only when they are needed.
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
 - app/agents/grounding.py: the deterministic invented fact check
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
-- run.bat: starts the server
+- ui/: Streamlit app, its API client and screens
+- run.bat and run_ui.bat: start the API and the UI
 - tests/: automated tests

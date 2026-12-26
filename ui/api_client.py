@@ -8,6 +8,7 @@ import os
 from dataclasses import dataclass
 
 import httpx
+from dotenv import load_dotenv
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 
@@ -47,7 +48,17 @@ def env_base_url() -> str:
 
 
 def env_api_key() -> str:
-    return os.getenv("HIREREADY_API_KEY", "")
+    """HIREREADY_API_KEY, or the first key from the server's own API_KEYS.
+
+    The fallback keeps local use simple: .env already holds the keys the
+    service accepts. At deployment the UI uses its own variable or the sidebar.
+    """
+    load_dotenv()
+    key = os.getenv("HIREREADY_API_KEY", "").strip()
+    if key:
+        return key
+    first, _, _ = os.getenv("API_KEYS", "").partition(",")
+    return first.strip()
 
 
 class ApiClient:
