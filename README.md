@@ -39,8 +39,9 @@ reads nothing until Refresh is pressed, for the same reason.
 
 The look is fixed in `.streamlit/config.toml`: a light theme on white, sky blue
 `#0284C7` for every action, light lemon for highlights only, and a light grey sidebar.
-The same palette lives once in `ui/components.py` and is used by the chips, the ATS
-score bar and the chat bubbles.
+Everything else visual lives in `ui/theme.py`: the palette, one stylesheet and the
+header band, used by the cards, chips, ATS bar and chat bubbles. Animations are short
+and are switched off under `prefers-reduced-motion`.
 
 ## Endpoints
 | Method and path | Auth | Purpose |
@@ -195,6 +196,7 @@ Folders are added phase by phase, only when they are needed.
 - app/agents/: the four agents, their models, prompts and the LangGraph workflow
 - app/agents/grounding.py: the deterministic invented fact check
 - app/rag/: file reading, chunking, embeddings, ChromaDB storage and the answerer
-- ui/: Streamlit app, its API client and the four screens (generate, documents, chat, status)
+- ui/: Streamlit app, its API client, theme and the four screens (generate, documents, chat, status)
+- .streamlit/config.toml: the fixed light theme and the 5 MB upload limit
 - run.bat and run_ui.bat: start the API and the UI
 - tests/: automated tests
