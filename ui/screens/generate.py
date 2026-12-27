@@ -3,6 +3,7 @@
 import streamlit as st
 
 from ui.api_client import ApiClient, ApiError
+from ui import theme
 from ui.components import bullet_list, chips, lines_to_list, show_error
 
 MIN_JOB_DESCRIPTION = 50
@@ -115,11 +116,25 @@ def render_result(result: dict) -> None:
     timings = result.get("timings_ms", {})
 
     st.divider()
-    columns = st.columns(4)
-    columns[0].metric("ATS score", f"{ats.get('ats_score', 0)} / 100")
-    columns[1].metric("Review score", f"{review.get('professionalism_score', 0)} / 10")
-    columns[2].metric("Rewrites", result.get("rewrite_count", 0))
-    columns[3].metric("Total time", f"{sum(timings.values()) / 1000:.1f} s")
+    score = int(ats.get("ats_score", 0))
+    rewrites = result.get("rewrite_count", 0)
+    theme.cards(
+        [
+            ("ATS score", f"{score} / 100", "keyword and format match"),
+            (
+                "Review score",
+                f"{review.get('professionalism_score', 0)} / 10",
+                "enterprise tone and structure",
+            ),
+            ("Rewrites", str(rewrites), "one is normal, two means trouble"),
+            (
+                "Total time",
+                f"{sum(timings.values()) / 1000:.1f} s",
+                "all four agents",
+            ),
+        ]
+    )
+    theme.score_bar(score)
 
     if result.get("review_passed"):
         st.success("Review passed. No unsupported claims found.")
@@ -145,8 +160,8 @@ def render_result(result: dict) -> None:
             st.warning(warning)
 
     with st.expander("ATS detail"):
-        chips("Matched keywords", ats.get("matched_keywords", []))
-        chips("Missing keywords", ats.get("missing_keywords", []))
+        chips("Matched keywords", ats.get("matched_keywords", []), "blue")
+        chips("Missing keywords", ats.get("missing_keywords", []), "yellow")
         chips("Formatting suggestions", ats.get("formatting_suggestions", []))
         st.write(ats.get("role_alignment", ""))
 

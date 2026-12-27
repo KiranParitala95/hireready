@@ -9,19 +9,29 @@ from ui.components import cached, forget, show_error
 ADMIN_KEY_FIELD = "admin_key"
 HEALTH_CACHE = "status_health"
 METRICS_CACHE = "status_metrics"
+LOADED = "status_loaded"
 
 
 def render(client: ApiClient) -> None:
+    """Reads nothing until asked. All four tabs redraw on every interaction,
+    so a tab that polled by itself would spend the caller's rate limit.
+    """
     heading, refresh = st.columns([5, 1], vertical_alignment="bottom")
     heading.subheader("Service status")
-    # Both reads are cached, so rendering this tab on every redraw costs little.
+    reader = admin_client(client)
+
     if refresh.button("Refresh"):
         forget(HEALTH_CACHE)
         forget(METRICS_CACHE)
+        st.session_state[LOADED] = True
+
+    if not st.session_state.get(LOADED):
+        st.info("Press Refresh to read the service health and metrics.")
+        return
 
     _health(client)
     st.divider()
-    _metrics(client)
+    _metrics(reader)
 
 
 def _health(client: ApiClient) -> None:
@@ -49,9 +59,8 @@ def admin_client(client: ApiClient) -> ApiClient:
     return api_client.ApiClient(base_url=client.base_url, api_key=key)
 
 
-def _metrics(client: ApiClient) -> None:
+def _metrics(reader: ApiClient) -> None:
     st.markdown("**Service metrics**")
-    reader = admin_client(client)
     try:
         body = cached(METRICS_CACHE, reader.metrics)
     except ApiError as error:

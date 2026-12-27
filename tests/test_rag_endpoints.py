@@ -146,6 +146,35 @@ def test_history_reaches_the_model_and_widens_a_short_follow_up(client):
     assert "<user_data" in user_prompt
 
 
+def test_a_duration_question_gets_todays_date_and_a_wider_search(client):
+    ingest(client)
+    model = FakeModel(
+        RagAnswer(
+            answer="About 2 years: Acme Technologies 2024 to 2026.",
+            used_sources=[1],
+            answered_from_documents=True,
+        )
+    )
+    use_model(model)
+
+    response = client.post(
+        "/api/v1/documents/query",
+        headers=HEADERS,
+        json={"question": "How many years of experience does the candidate have?"},
+    )
+
+    from datetime import date
+
+    from app.rag.answer import top_k_for
+    from app.rag.models import QueryRequest
+
+    _, user_prompt = model.calls[0]
+    assert response.status_code == 200
+    assert f"Today's date: {date.today().isoformat()}" in user_prompt
+    assert top_k_for(QueryRequest(question="how long was the Airtel role?")) == 12
+    assert top_k_for(QueryRequest(question="Which databases were used?")) is None
+
+
 def test_history_is_checked_for_injection(client):
     ingest(client)
     response = client.post(

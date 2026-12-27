@@ -63,8 +63,22 @@ def rendered(result) -> str:
     return " ".join(parts)
 
 
-def test_health_and_totals_are_shown(monkeypatch):
+def load(result):
+    """The tab reads nothing until Refresh is pressed."""
+    return next(
+        button for button in result.button if button.label == "Refresh"
+    ).click().run()
+
+
+def test_nothing_is_read_until_refresh_is_pressed(monkeypatch):
     result = start(monkeypatch, StubClient())
+
+    assert "Press Refresh" in rendered(result)
+    assert "Total requests since start" not in rendered(result)
+
+
+def test_health_and_totals_are_shown(monkeypatch):
+    result = load(start(monkeypatch, StubClient()))
 
     assert not result.exception
     text = rendered(result)
@@ -74,7 +88,7 @@ def test_health_and_totals_are_shown(monkeypatch):
 
 
 def test_counters_are_listed(monkeypatch):
-    result = start(monkeypatch, StubClient())
+    result = load(start(monkeypatch, StubClient()))
 
     text = rendered(result)
     assert "Injection refused: 2" in text
@@ -84,7 +98,7 @@ def test_counters_are_listed(monkeypatch):
 
 def test_an_ordinary_key_is_told_to_use_an_admin_key(monkeypatch):
     error = ApiError("This endpoint needs an admin API key", 403, "req-9")
-    result = start(monkeypatch, StubClient(metrics_error=error))
+    result = load(start(monkeypatch, StubClient(metrics_error=error)))
 
     assert not result.exception
     text = rendered(result)

@@ -34,8 +34,13 @@ back to the first key in `API_KEYS`, and both can be changed in its sidebar.
 | Status | Health, latency per endpoint with p50 and p95, guardrail and workflow counters, and tokens per agent. Needs an admin key |
 
 Background reads (the document list, health, metrics) are cached in the browser
-session for 15 seconds, because every redraw renders all four tabs and the API allows
-20 requests a minute.
+session for 60 seconds, because every redraw renders all four tabs. The Status tab
+reads nothing until Refresh is pressed, for the same reason.
+
+The look is fixed in `.streamlit/config.toml`: a light theme on white, sky blue
+`#0284C7` for every action, light lemon for highlights only, and a light grey sidebar.
+The same palette lives once in `ui/components.py` and is used by the chips, the ATS
+score bar and the chat bubbles.
 
 ## Endpoints
 | Method and path | Auth | Purpose |
@@ -86,6 +91,11 @@ A resume chunk carries its section and, inside experience or projects, an entry 
 the whole job is pulled in when one of its chunks is retrieved. Re-uploading the same
 document id replaces its old chunks. Document questions share the tighter model rate
 limit with resume generation.
+
+Dates are the one thing the answerer may calculate. A "how many years" question
+retrieves twice as widely, is given today's date so that a role ending in "Present"
+can be counted, and the answer must name every role and its dates. Nothing else is
+derived: no other figure may be produced that the sources do not print.
 
 ## Guardrails
 | Layer | What it does |
@@ -170,7 +180,7 @@ and the full text of an uploaded document is sent when it is needed to answer a
 question about it.
 
 Protected endpoints need the header `X-API-Key: <one of the keys in API_KEYS>`.
-Requests are limited to 20 per minute per client. Logs are JSON, one line per request,
+Requests are limited to 60 per minute per client. Logs are JSON, one line per request,
 each carrying the request id that is also returned in the `X-Request-ID` response header.
 
 ## Structure

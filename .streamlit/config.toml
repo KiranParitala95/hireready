@@ -1,0 +1,24 @@
+# Fixed light theme, so the app looks the same on every machine, including one
+# whose operating system is set to dark.
+[theme]
+base = "light"
+primaryColor = "#0284C7"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F6F8FB"
+textColor = "#0F172A"
+linkColor = "#0284C7"
+borderColor = "#E2E8F0"
+baseRadius = "0.5rem"
+font = "sans-serif"
+
+[theme.sidebar]
+backgroundColor = "#F1F5F9"
+textColor = "#1F2937"
+borderColor = "#E2E8F0"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+# The API refuses anything larger, so the picker must say the same.
+maxUploadSize = 5

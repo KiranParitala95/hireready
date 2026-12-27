@@ -1,5 +1,6 @@
 """Small rendering helpers shared by the screens."""
 
+import html
 import time
 
 import streamlit as st
@@ -7,14 +8,16 @@ import streamlit as st
 from ui.api_client import ApiClient, ApiError
 
 DOCUMENTS_CACHE = "documents_cache"
-CACHE_TTL = 15.0
+# Long enough that a question and its two redraws cost one read, not three.
+# Anything that changes the data clears its own key at once.
+CACHE_TTL = 60.0
 
 
 def cached(key: str, loader) -> object:
     """Every redraw renders all four tabs, and a chat question costs two redraws.
 
     Without this cache the background reads alone would spend the API's limit
-    of 20 requests a minute, and the real work would be refused with 429.
+    of 60 requests a minute, and the real work would be refused with 429.
     """
     entry = st.session_state.get(key)
     if entry and time.monotonic() - entry[0] < CACHE_TTL:
@@ -54,6 +57,14 @@ def bullet_list(items: list[str]) -> None:
         st.markdown(f"- {item}")
 
 
-def chips(label: str, items: list[str]) -> None:
+def chips(label: str, items: list[str], tone: str = "plain") -> None:  # noqa: D401
+    """Blue for what is present, yellow for what is missing, plain otherwise."""
     st.markdown(f"**{label}**")
-    st.write(", ".join(items) if items else "None")
+    if not items:
+        st.caption("None")
+        return
+    marks = "".join(
+        f'<span class="hr-chip {tone}">{html.escape(str(item))}</span>'
+        for item in items
+    )
+    st.markdown(marks, unsafe_allow_html=True)

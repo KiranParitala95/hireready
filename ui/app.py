@@ -12,7 +12,7 @@ import streamlit as st
 # Allows "streamlit run ui/app.py" from the project root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ui import api_client  # noqa: E402
+from ui import api_client, theme  # noqa: E402
 from ui.api_client import ApiError  # noqa: E402
 from ui.screens import chat, documents, generate, status  # noqa: E402
 
@@ -43,6 +43,8 @@ def sidebar_client() -> api_client.ApiClient:
 
 
 def main() -> None:
+    theme.load()
+    theme.hero()
     client = sidebar_client()
     resume_tab, documents_tab, chat_tab, status_tab = st.tabs(
         ["Resume", "Documents", "Chat", "Status"]

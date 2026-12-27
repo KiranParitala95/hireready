@@ -50,6 +50,7 @@ class StubClient:
         self.calls: list[str] = []
         self.histories: list[list[dict]] = []
         self.list_calls = 0
+        self.deleted: list[str] = []
 
     base_url = "http://127.0.0.1:8000"
 
@@ -58,6 +59,13 @@ class StubClient:
 
     def metrics(self) -> dict:
         return {}
+
+    def delete_document(self, document_id: str) -> dict:
+        self.deleted.append(document_id)
+        self.documents = [
+            item for item in self.documents if item["document_id"] != document_id
+        ]
+        return {"document_id": document_id, "deleted_chunks": 7}
 
     def list_documents(self) -> list[dict]:
         self.list_calls += 1
@@ -149,7 +157,7 @@ def test_follow_up_carries_the_earlier_turns(monkeypatch):
 
 
 def test_the_document_list_is_not_refetched_on_every_redraw(monkeypatch):
-    """A question redraws the app twice, and the rate limit is 20 a minute."""
+    """A question redraws the app twice, and every redraw renders all tabs."""
     stub = StubClient()
     ask(start(monkeypatch, stub), "Which databases has the candidate used?")
 
@@ -162,6 +170,34 @@ def test_a_question_without_documents_costs_no_request(monkeypatch):
 
     assert stub.calls == []
     assert "No documents are stored yet" in rendered(result)
+
+
+def test_exit_clears_the_chat_and_removes_the_documents(monkeypatch):
+    stub = StubClient()
+    result = ask(start(monkeypatch, stub), "Which databases has the candidate used?")
+    result = ask(result, "bye")
+
+    text = rendered(result)
+    assert stub.deleted == ["doc1"]
+    assert "Session ended" in text
+    assert "PostgreSQL and Redis" not in text
+
+
+def test_a_sentence_containing_end_is_still_a_question(monkeypatch):
+    stub = StubClient()
+    ask(start(monkeypatch, stub), "When did the candidate's last role end?")
+
+    assert stub.deleted == []
+    assert stub.calls == ["When did the candidate's last role end?"]
+
+
+def test_a_document_can_be_removed_from_the_chat_screen(monkeypatch):
+    stub = StubClient()
+    result = start(monkeypatch, stub)
+
+    result.button(key="chat-remove-doc1").click().run()
+
+    assert stub.deleted == ["doc1"]
 
 
 def test_chat_screen_offers_its_own_upload(monkeypatch):

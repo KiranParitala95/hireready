@@ -1,6 +1,8 @@
 import time
 
-RATE_LIMIT_PER_MINUTE = 20
+# Raised from 20 on 26 Dec 2026. A four-tab UI redraws on every interaction, so
+# 20 was reached after six questions. Phase 8 sets this from measured traffic.
+RATE_LIMIT_PER_MINUTE = 60
 WINDOW_SECONDS = 60
 MAX_TRACKED_CLIENTS = 1000
 

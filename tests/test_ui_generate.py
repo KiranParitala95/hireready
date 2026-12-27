@@ -134,7 +134,8 @@ def test_successful_generation_renders_the_resume(app):
     assert "Professional summary" in rendered
     assert "Review passed" in rendered
     assert "req-abc123" in rendered
-    assert result.metric[0].value == "72 / 100"
+    # The scores are drawn as our own cards, not Streamlit metrics.
+    assert "72 / 100" in rendered
 
 
 def test_api_error_is_shown_without_crashing(monkeypatch):
